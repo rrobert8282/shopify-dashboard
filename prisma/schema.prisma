@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- Auth.js required models (Prisma adapter) ---
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// --- App models ---
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String?
+  passwordHash String?
+  createdAt    DateTime     @default(now())
+  accounts     Account[]
+  sessions     Session[]
+  widgets      UserWidget[]
+}
+
+model WidgetDefinition {
+  key           String       @id // e.g. "revenue_30d", "top_products"
+  title         String
+  description   String?
+  category      String       // "metric" | "list" | "chart" | "action"
+  defaultConfig Json?
+  createdAt     DateTime     @default(now())
+  placements    UserWidget[]
+}
+
+model UserWidget {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  widgetKey String
+  widget    WidgetDefinition @relation(fields: [widgetKey], references: [key])
+  position  Int
+  size      String           @default("md") // "sm" | "md" | "lg"
+  config    Json?
+  createdAt DateTime         @default(now())
+
+  @@unique([userId, widgetKey])
+}
+
+model DemoActivityLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String   // "product_create" | "order_create" | ...
+  shopifyGid  String
+  createdAt   DateTime @default(now())
+}
