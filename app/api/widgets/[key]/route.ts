@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getWidgetDefinition } from "@/lib/widgets/catalog";
+import { shopifyGraphQL } from "@/lib/shopify/client";
+import { MOCK_WIDGET_DATA } from "@/lib/widgets/mock-data";
 
-// Phase 4 TODO: run widget.query against shopifyGraphQL(), apply
-// widget.transform, return the shaped data. Phase 8: wrap in the
-// server-side cache and add error handling for rate limits/auth.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ key: string }> }
@@ -15,5 +14,25 @@ export async function GET(
     return NextResponse.json({ error: "Unknown widget key" }, { status: 404 });
   }
 
-  return NextResponse.json({ key, data: null, todo: "wire up in phase 4" });
+  // Not wired to Shopify yet — serve mock data. Remove this branch
+  // (and eventually mock-data.ts) once every widget has a query.
+  if (!widget.query || !widget.transform) {
+    const mock = MOCK_WIDGET_DATA[key];
+    if (!mock) {
+      return NextResponse.json({ error: "No data available" }, { status: 404 });
+    }
+    return NextResponse.json(mock);
+  }
+
+  try {
+    const raw = await shopifyGraphQL(widget.query);
+    const data = widget.transform(raw);
+    return NextResponse.json(data);
+  } catch (err) {
+    console.error(`Widget "${key}" fetch failed:`, err);
+    return NextResponse.json(
+      { error: "Failed to load widget data" },
+      { status: 502 }
+    );
+  }
 }

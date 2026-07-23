@@ -54,6 +54,7 @@ model User {
   accounts     Account[]
   sessions     Session[]
   widgets      UserWidget[]
+  dashboardInitialized Boolean      @default(false)
 }
 
 model WidgetDefinition {
