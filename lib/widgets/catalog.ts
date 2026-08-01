@@ -12,12 +12,6 @@ export interface WidgetDefinition {
   transform?: (raw: unknown) => unknown;
 }
 
-/**
- * v1 widget list from the architecture spec (section 8).
- * `recent_orders` is wired to Shopify — the template the rest follow.
- * The others fall back to mock data (see app/api/widgets/[key]/route.ts)
- * until they're wired the same way.
- */
 export const WIDGET_CATALOG: WidgetDefinition[] = [
   { key: "revenue_30d", title: "Revenue (30d)", category: "metric" },
   { key: "orders_count", title: "Orders", category: "metric" },
@@ -31,7 +25,9 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     transform: transformRecentOrders,
   },
   { key: "create_product", title: "Create product", category: "action" },
+  { key: "edit_product", title: "Edit product", category: "action" },
   { key: "create_collection", title: "Create collection", category: "action" },
+  { key: "create_customer", title: "Create customer", category: "action" },
   { key: "create_order", title: "Create order", category: "action" },
 ];
 

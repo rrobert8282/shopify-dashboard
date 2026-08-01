@@ -14,8 +14,6 @@ export async function GET(
     return NextResponse.json({ error: "Unknown widget key" }, { status: 404 });
   }
 
-  // Not wired to Shopify yet — serve mock data. Remove this branch
-  // (and eventually mock-data.ts) once every widget has a query.
   if (!widget.query || !widget.transform) {
     const mock = MOCK_WIDGET_DATA[key];
     if (!mock) {

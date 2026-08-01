@@ -43,18 +43,20 @@ export async function POST(req: NextRequest) {
 
   const userId = session.user.id;
 
+  // Dedupe defensively — a double-click or a race between near-
+  // simultaneous saves could otherwise send the same key twice,
+  // which would violate the (userId, widgetKey) unique constraint.
+  const uniqueKeys = Array.from(new Set(widgetKeys as string[]));
+
   await prisma.$transaction([
     prisma.userWidget.deleteMany({ where: { userId } }),
     prisma.userWidget.createMany({
-      data: widgetKeys.map((widgetKey: string, index: number) => ({
+      data: uniqueKeys.map((widgetKey, index) => ({
         userId,
         widgetKey,
         position: index,
       })),
     }),
-    // Marks that this user has explicitly saved a layout at least
-    // once — an empty save is a valid, intentional state, not "never
-    // initialized."
     prisma.user.update({
       where: { id: userId },
       data: { dashboardInitialized: true },

@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { shopifyGraphQL } from "@/lib/shopify/client";
+import { updateProductFull } from "@/lib/shopify/product-actions";
+import { DELETE_PRODUCT_MUTATION } from "@/lib/shopify/mutations/delete-product";
+
+interface DeleteProductResponse {
+  productDelete: {
+    deletedProductId: string | null;
+    userErrors: { field: string[]; message: string }[];
+  };
+}
+
+export async function PATCH(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const { productId, variantId, inventoryItemId, title, price, stock } = body;
+
+  if (!productId || !variantId || !inventoryItemId || !title || !price || stock === undefined) {
+    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+
+  try {
+    const gid = await updateProductFull(productId, variantId, inventoryItemId, { title, price, stock });
+    return NextResponse.json({ success: true, gid });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to update product";
+    console.error("Update product failed:", err);
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { productId } = await req.json().catch(() => ({}));
+  if (!productId) {
+    return NextResponse.json({ error: "Missing productId" }, { status: 400 });
+  }
+
+  try {
+    const raw = await shopifyGraphQL<DeleteProductResponse>(DELETE_PRODUCT_MUTATION, {
+      input: { id: productId },
+    });
+    if (raw.productDelete.userErrors.length > 0) {
+      throw new Error(raw.productDelete.userErrors.map((e) => e.message).join(", "));
+    }
+
+    await prisma.demoActivityLog.deleteMany({ where: { shopifyGid: productId } });
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to delete product";
+    console.error("Delete product failed:", err);
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
