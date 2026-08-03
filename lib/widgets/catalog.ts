@@ -27,6 +27,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
   { key: "create_product", title: "Create product", category: "action" },
   { key: "edit_product", title: "Edit product", category: "action" },
   { key: "create_collection", title: "Create collection", category: "action" },
+  { key: "edit_collection", title: "Edit collection", category: "action" },
   { key: "create_customer", title: "Create customer", category: "action" },
   { key: "create_order", title: "Create order", category: "action" },
 ];

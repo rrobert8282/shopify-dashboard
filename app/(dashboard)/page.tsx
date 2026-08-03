@@ -9,9 +9,30 @@ import { ACTION_REGISTRY, getActionDefinition } from "@/lib/widgets/actions";
 import {
   SHOPIFY_PRODUCTS_QUERY_KEY,
   SHOPIFY_CUSTOMERS_QUERY_KEY,
+  SHOPIFY_COLLECTIONS_QUERY_KEY,
+  shopifyCollectionProductsQueryKey,
   useShopifyProducts,
   useShopifyCustomers,
+  useShopifyCollections,
+  useShopifyCollectionProducts,
+  type ShopifyCollectionProductOption,
 } from "@/lib/widgets/useShopifyLists";
+
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  rectSortingStrategy,
+  arrayMove,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 const DEFAULT_WIDGET_KEYS = [
   "revenue_30d",
@@ -93,6 +114,11 @@ export default function DashboardPage() {
     void saveLayout(next);
   }
 
+  function reorderWidgets(next: string[]) {
+    setSelectedKeys(next);
+    void saveLayout(next);
+  }
+
   if (selectedKeys === null) {
     return (
       <main className="mx-auto max-w-6xl p-6">
@@ -108,7 +134,12 @@ export default function DashboardPage() {
         onAddWidget={addWidget}
         userName={session?.user?.name ?? session?.user?.email ?? "…"}
       />
-      <WidgetGrid selectedKeys={selectedKeys} onRemoveWidget={removeWidget} />
+
+      <WidgetGrid
+        selectedKeys={selectedKeys}
+        onRemoveWidget={removeWidget}
+        onReorder={reorderWidgets}
+      />
     </main>
   );
 }
@@ -200,9 +231,9 @@ function ResetDemoDataButton() {
   );
 }
 
-// edit_product is a special case (dropdown + prefilled form), not the
-// generic ACTION_REGISTRY fields-form pattern the other actions use.
-const SPECIAL_ACTION_KEYS = ["edit_product"];
+// Edit widgets use dropdowns and prefilled forms instead of the
+// generic ACTION_REGISTRY fields-form pattern.
+const SPECIAL_ACTION_KEYS = ["edit_product", "edit_collection"];
 
 function WidgetPicker({
   selectedKeys,
@@ -257,62 +288,139 @@ function WidgetPicker({
 function WidgetGrid({
   selectedKeys,
   onRemoveWidget,
+  onReorder,
 }: {
   selectedKeys: string[];
   onRemoveWidget: (key: string) => void;
+  onReorder: (next: string[]) => void;
 }) {
   const metricKeys = selectedKeys.filter((k) => getWidgetDefinition(k)?.category === "metric");
   const listKeys = selectedKeys.filter((k) => getWidgetDefinition(k)?.category === "list");
   const actionKeys = selectedKeys.filter((k) => getWidgetDefinition(k)?.category === "action");
 
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const activeId = String(active.id);
+    const overId = String(over.id);
+
+    let category: "metric" | "list" | "action" | null = null;
+    if (metricKeys.includes(activeId)) category = "metric";
+    else if (listKeys.includes(activeId)) category = "list";
+    else if (actionKeys.includes(activeId)) category = "action";
+    if (!category) return;
+
+    const keys = category === "metric" ? metricKeys : category === "list" ? listKeys : actionKeys;
+    const oldIndex = keys.indexOf(activeId);
+    const newIndex = keys.indexOf(overId);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(keys, oldIndex, newIndex);
+    const newFull =
+      category === "metric"
+        ? [...reordered, ...listKeys, ...actionKeys]
+        : category === "list"
+          ? [...metricKeys, ...reordered, ...actionKeys]
+          : [...metricKeys, ...listKeys, ...reordered];
+
+    onReorder(newFull);
+  }
+
   return (
-    <>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       {metricKeys.length > 0 && (
-        <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {metricKeys.map((key) => {
-            const widget = getWidgetDefinition(key)!;
-            return (
-              <MetricCard key={key} title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
-            );
-          })}
-        </div>
+        <SortableContext items={metricKeys} strategy={rectSortingStrategy}>
+          <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {metricKeys.map((key) => {
+              const widget = getWidgetDefinition(key)!;
+              return (
+                <SortableCard key={key} id={key}>
+                  <MetricCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+                </SortableCard>
+              );
+            })}
+          </div>
+        </SortableContext>
       )}
 
       {listKeys.length > 0 && (
-        <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {listKeys.map((key) => {
-            const widget = getWidgetDefinition(key)!;
-            return (
-              <ListCard key={key} title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
-            );
-          })}
-        </div>
+        <SortableContext items={listKeys} strategy={rectSortingStrategy}>
+          <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {listKeys.map((key) => {
+              const widget = getWidgetDefinition(key)!;
+              return (
+                <SortableCard key={key} id={key}>
+                  <ListCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+                </SortableCard>
+              );
+            })}
+          </div>
+        </SortableContext>
       )}
 
       {actionKeys.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {actionKeys.map((key) => {
-            const widget = getWidgetDefinition(key)!;
-            if (key === "edit_product") {
-              return <EditProductCard key={key} onRemove={() => onRemoveWidget(key)} />;
-            }
+        <SortableContext items={actionKeys} strategy={rectSortingStrategy}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {actionKeys.map((key) => {
+              const widget = getWidgetDefinition(key)!;
+              const inner =
+                key === "edit_product" ? (
+                  <EditProductCard onRemove={() => onRemoveWidget(key)} />
+                ) : key === "edit_collection" ? (
+                  <EditCollectionCard onRemove={() => onRemoveWidget(key)} />
+                ) : key === "create_order" ? (
+                  <CreateOrderCard onRemove={() => onRemoveWidget(key)} />
+                ) : (
+                  <ActionCard
+                    title={widget.title}
+                    widgetKey={key}
+                    onRemove={() => onRemoveWidget(key)}
+                  />
+                );
 
-            if (key === "create_order") {
-              return <CreateOrderCard key={key} onRemove={() => onRemoveWidget(key)} />;
-            }
-
-            return (
-              <ActionCard key={key} title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
-            );
-          })}
-        </div>
+              return (
+                <SortableCard key={key} id={key}>
+                  {inner}
+                </SortableCard>
+              );
+            })}
+          </div>
+        </SortableContext>
       )}
+
       {selectedKeys.length === 0 && (
         <p className="text-sm text-neutral-400">
           No widgets yet — use &quot;Add widget&quot; to build your dashboard.
         </p>
       )}
-    </>
+    </DndContext>
+  );
+}
+
+function SortableCard({ id, children }: { id: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.4 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="relative">
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label="Drag to reorder"
+        className="absolute left-1 top-1 z-10 flex h-5 w-5 touch-none cursor-grab items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 active:cursor-grabbing"
+      >
+        ⠿
+      </button>
+      {children}
+    </div>
   );
 }
 
@@ -380,10 +488,20 @@ function ActionCard({ title, widgetKey, onRemove }: { title: string; widgetKey: 
         body: JSON.stringify(values),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed");
+
+      if (!res.ok) {
+        throw new Error(body.error ?? "Failed");
+      }
+
       if (widgetKey === "create_product") {
         await queryClient.invalidateQueries({
           queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
+        });
+      }
+
+      if (widgetKey === "create_collection") {
+        await queryClient.invalidateQueries({
+          queryKey: SHOPIFY_COLLECTIONS_QUERY_KEY,
         });
       }
 
@@ -738,6 +856,418 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
               {error && <p className="text-xs text-red-500">{error}</p>}
             </>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
+  const queryClient = useQueryClient();
+
+  const {
+    data: collections = [],
+    isLoading: collectionsLoading,
+    isError: collectionsError,
+  } = useShopifyCollections();
+
+  const {
+    data: allProducts = [],
+    isLoading: productsLoading,
+    isError: productsError,
+  } = useShopifyProducts();
+
+  const [selectedId, setSelectedId] = useState("");
+  const [title, setTitle] = useState("");
+  const [productIdToAdd, setProductIdToAdd] = useState("");
+
+  const {
+    data: collectionProducts = [],
+    isLoading: membershipLoading,
+    isError: membershipError,
+  } = useShopifyCollectionProducts(selectedId);
+
+  const [status, setStatus] =
+    useState<"idle" | "working" | "done" | "error">("idle");
+
+  const [membershipStatus, setMembershipStatus] =
+    useState<"idle" | "working" | "done" | "error">("idle");
+
+  const [error, setError] = useState<string | null>(null);
+  const [membershipErrorMessage, setMembershipErrorMessage] =
+    useState<string | null>(null);
+
+  const selected =
+    collections.find((collection) => collection.id === selectedId) ?? null;
+
+  const collectionProductIds = new Set(
+    collectionProducts.map((product) => product.id)
+  );
+
+  const availableProducts = allProducts.filter(
+    (product) => !collectionProductIds.has(product.id)
+  );
+
+  function handleSelect(id: string) {
+    setSelectedId(id);
+
+    const collection = collections.find((item) => item.id === id);
+    setTitle(collection?.title ?? "");
+
+    setProductIdToAdd("");
+    setStatus("idle");
+    setMembershipStatus("idle");
+    setError(null);
+    setMembershipErrorMessage(null);
+  }
+
+  async function handleSave() {
+    if (!selected || !title.trim()) return;
+
+    setStatus("working");
+    setError(null);
+
+    try {
+      const res = await fetch("/api/widgets/edit_collection", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          collectionId: selected.id,
+          title,
+        }),
+      });
+
+      const body = await res.json();
+
+      if (!res.ok) {
+        throw new Error(body.error ?? "Failed to update collection");
+      }
+
+      await queryClient.invalidateQueries({
+        queryKey: SHOPIFY_COLLECTIONS_QUERY_KEY,
+      });
+
+      setStatus("done");
+      setTimeout(() => setStatus("idle"), 2000);
+    } catch (err) {
+      setStatus("error");
+      setError(
+        err instanceof Error ? err.message : "Failed to update collection"
+      );
+    }
+  }
+
+  async function handleDelete() {
+    if (!selected) return;
+
+    if (!confirm(`Delete "${selected.title}" permanently?`)) {
+      return;
+    }
+
+    setStatus("working");
+    setError(null);
+
+    try {
+      const res = await fetch("/api/widgets/edit_collection", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          collectionId: selected.id,
+        }),
+      });
+
+      const body = await res.json();
+
+      if (!res.ok) {
+        throw new Error(body.error ?? "Failed to delete collection");
+      }
+
+      queryClient.removeQueries({
+        queryKey: shopifyCollectionProductsQueryKey(selected.id),
+      });
+
+      await queryClient.invalidateQueries({
+        queryKey: SHOPIFY_COLLECTIONS_QUERY_KEY,
+      });
+
+      setSelectedId("");
+      setTitle("");
+      setProductIdToAdd("");
+      setStatus("idle");
+    } catch (err) {
+      setStatus("error");
+      setError(
+        err instanceof Error ? err.message : "Failed to delete collection"
+      );
+    }
+  }
+
+  async function handleAddProduct() {
+    if (!selected || !productIdToAdd) return;
+
+    setMembershipStatus("working");
+    setMembershipErrorMessage(null);
+
+    try {
+      const res = await fetch(
+        "/api/widgets/edit_collection/products",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            collectionId: selected.id,
+            productId: productIdToAdd,
+          }),
+        }
+      );
+
+      const body = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          body.error ?? "Failed to add product to collection"
+        );
+      }
+
+      await queryClient.invalidateQueries({
+        queryKey: shopifyCollectionProductsQueryKey(selected.id),
+      });
+
+      setProductIdToAdd("");
+      setMembershipStatus("done");
+      setTimeout(() => setMembershipStatus("idle"), 2000);
+    } catch (err) {
+      setMembershipStatus("error");
+      setMembershipErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Failed to add product to collection"
+      );
+    }
+  }
+
+  async function handleRemoveProduct(productId: string) {
+    if (!selected) return;
+
+    setMembershipStatus("working");
+    setMembershipErrorMessage(null);
+
+    try {
+      const res = await fetch(
+        "/api/widgets/edit_collection/products",
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            collectionId: selected.id,
+            productId,
+          }),
+        }
+      );
+
+      const body = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          body.error ?? "Failed to remove product from collection"
+        );
+      }
+
+      const membershipKey =
+        shopifyCollectionProductsQueryKey(selected.id);
+
+      queryClient.setQueryData<ShopifyCollectionProductOption[]>(
+        membershipKey,
+        (current) =>
+          (current ?? []).filter((product) => product.id !== productId)
+      );
+
+      // Shopify processes collection removal asynchronously. Refetch
+      // shortly afterward to reconcile the optimistic UI with Shopify.
+      setTimeout(() => {
+        void queryClient.invalidateQueries({
+          queryKey: membershipKey,
+        });
+      }, 1500);
+
+      setMembershipStatus("done");
+      setTimeout(() => setMembershipStatus("idle"), 2000);
+    } catch (err) {
+      setMembershipStatus("error");
+      setMembershipErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Failed to remove product from collection"
+      );
+    }
+  }
+
+  return (
+    <div className="group relative rounded-lg border border-neutral-200 p-4">
+      <RemoveButton onRemove={onRemove} />
+
+      <p className="mb-3 text-sm font-medium text-neutral-900">
+        Edit collection
+      </p>
+
+      {collectionsLoading ? (
+        <p className="text-sm text-neutral-400">Loading collections…</p>
+      ) : collectionsError ? (
+        <p className="text-sm text-red-500">
+          Couldn&apos;t load collections.
+        </p>
+      ) : collections.length === 0 ? (
+        <p className="text-sm text-neutral-400">
+          No collections available.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <select
+            value={selectedId}
+            onChange={(event) => handleSelect(event.target.value)}
+            className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Select a collection…</option>
+
+            {collections.map((collection) => (
+              <option key={collection.id} value={collection.id}>
+                {collection.title}
+              </option>
+            ))}
+          </select>
+
+          {selected && (
+            <>
+              <input
+                required
+                type="text"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Collection title"
+                className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+              />
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={status === "working" || !title.trim()}
+                  className="flex-1 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  {status === "working"
+                    ? "Saving…"
+                    : status === "done"
+                      ? "Saved ✓"
+                      : "Save title"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={status === "working"}
+                  className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                >
+                  Delete
+                </button>
+              </div>
+
+              <div className="mt-2 border-t border-neutral-100 pt-3">
+                <p className="mb-2 text-xs font-medium text-neutral-700">
+                  Products in collection
+                </p>
+
+                {membershipLoading || productsLoading ? (
+                  <p className="text-xs text-neutral-400">
+                    Loading products…
+                  </p>
+                ) : membershipError || productsError ? (
+                  <p className="text-xs text-red-500">
+                    Couldn&apos;t load collection products.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {collectionProducts.length === 0 ? (
+                      <p className="text-xs text-neutral-400">
+                        No products in this collection.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-1">
+                        {collectionProducts.map((product) => (
+                          <div
+                            key={product.id}
+                            className="flex items-center justify-between rounded-md bg-neutral-50 px-2 py-1.5"
+                          >
+                            <span className="truncate text-xs text-neutral-700">
+                              {product.title}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRemoveProduct(product.id)
+                              }
+                              disabled={membershipStatus === "working"}
+                              className="ml-2 text-xs text-red-500 hover:text-red-700 disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {availableProducts.length > 0 ? (
+                      <div className="flex gap-2">
+                        <select
+                          value={productIdToAdd}
+                          onChange={(event) =>
+                            setProductIdToAdd(event.target.value)
+                          }
+                          className="min-w-0 flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+                        >
+                          <option value="">Select a product to add…</option>
+
+                          {availableProducts.map((product) => (
+                            <option key={product.id} value={product.id}>
+                              {product.title}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={handleAddProduct}
+                          disabled={
+                            membershipStatus === "working" ||
+                            !productIdToAdd
+                          }
+                          className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-neutral-400">
+                        All available products are already included.
+                      </p>
+                    )}
+
+                    {membershipStatus === "done" && (
+                      <p className="text-xs text-green-600">Updated ✓</p>
+                    )}
+
+                    {membershipErrorMessage && (
+                      <p className="text-xs text-red-500">
+                        {membershipErrorMessage}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {error && <p className="text-xs text-red-500">{error}</p>}
         </div>
       )}
     </div>
