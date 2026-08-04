@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { WIDGET_CATALOG, getWidgetDefinition } from "@/lib/widgets/catalog";
 import { useWidgetData } from "@/lib/widgets/useWidgetData";
 import { ACTION_REGISTRY, getActionDefinition } from "@/lib/widgets/actions";
+import { useTheme } from "@/lib/theme";
 import { CSS } from "@dnd-kit/utilities";
 import {
   SHOPIFY_PRODUCTS_QUERY_KEY,
@@ -283,6 +284,7 @@ function DashboardHeader({
       </div>
       <div className="flex items-center gap-2">
         <WidgetPicker selectedKeys={selectedKeys} onAddWidget={onAddWidget} />
+        <ThemeToggle />
         <ResetDemoDataButton />
         <button
           type="button"
@@ -293,6 +295,23 @@ function DashboardHeader({
         </button>
       </div>
     </div>
+  );
+}
+
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  const dark = theme === "dark";
+
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={`Switch to ${dark ? "light" : "dark"} theme`}
+      title={`Switch to ${dark ? "light" : "dark"} theme`}
+      className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+    >
+      {dark ? "Light mode" : "Dark mode"}
+    </button>
   );
 }
 
