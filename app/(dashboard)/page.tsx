@@ -26,6 +26,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
+
 import {
   SortableContext,
   rectSortingStrategy,
@@ -285,6 +286,13 @@ function WidgetPicker({
   );
 }
 
+function splitIntoColumns(keys: string[]): [string[], string[]] {
+  const left: string[] = [];
+  const right: string[] = [];
+  keys.forEach((key, i) => (i % 2 === 0 ? left : right).push(key));
+  return [left, right];
+}
+
 function WidgetGrid({
   selectedKeys,
   onRemoveWidget,
@@ -300,95 +308,98 @@ function WidgetGrid({
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
-  function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const activeId = String(active.id);
-    const overId = String(over.id);
-
-    let category: "metric" | "list" | "action" | null = null;
-    if (metricKeys.includes(activeId)) category = "metric";
-    else if (listKeys.includes(activeId)) category = "list";
-    else if (actionKeys.includes(activeId)) category = "action";
-    if (!category) return;
-
-    const keys = category === "metric" ? metricKeys : category === "list" ? listKeys : actionKeys;
-    const oldIndex = keys.indexOf(activeId);
-    const newIndex = keys.indexOf(overId);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const reordered = arrayMove(keys, oldIndex, newIndex);
-    const newFull =
-      category === "metric"
-        ? [...reordered, ...listKeys, ...actionKeys]
-        : category === "list"
-          ? [...metricKeys, ...reordered, ...actionKeys]
-          : [...metricKeys, ...listKeys, ...reordered];
-
-    onReorder(newFull);
+  function makeDragEndHandler(sectionKeys: string[], rebuild: (reordered: string[]) => string[]) {
+    return (event: DragEndEvent) => {
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const oldIndex = sectionKeys.indexOf(String(active.id));
+      const newIndex = sectionKeys.indexOf(String(over.id));
+      if (oldIndex === -1 || newIndex === -1) return;
+      onReorder(rebuild(arrayMove(sectionKeys, oldIndex, newIndex)));
+    };
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+    <>
       {metricKeys.length > 0 && (
-        <SortableContext items={metricKeys} strategy={rectSortingStrategy}>
-          <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {metricKeys.map((key) => {
-              const widget = getWidgetDefinition(key)!;
-              return (
-                <SortableCard key={key} id={key}>
-                  <MetricCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
-                </SortableCard>
-              );
-            })}
-          </div>
-        </SortableContext>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={makeDragEndHandler(metricKeys, (r) => [...r, ...listKeys, ...actionKeys])}
+        >
+          <SortableContext items={metricKeys} strategy={rectSortingStrategy}>
+            <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3 items-start">
+              {metricKeys.map((key) => {
+                const widget = getWidgetDefinition(key)!;
+                return (
+                  <SortableCard key={key} id={key}>
+                    <MetricCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+                  </SortableCard>
+                );
+              })}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {listKeys.length > 0 && (
-        <SortableContext items={listKeys} strategy={rectSortingStrategy}>
-          <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {listKeys.map((key) => {
-              const widget = getWidgetDefinition(key)!;
-              return (
-                <SortableCard key={key} id={key}>
-                  <ListCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
-                </SortableCard>
-              );
-            })}
-          </div>
-        </SortableContext>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={makeDragEndHandler(listKeys, (r) => [...metricKeys, ...r, ...actionKeys])}
+        >
+          <SortableContext items={listKeys} strategy={rectSortingStrategy}>
+            <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-start">
+              {splitIntoColumns(listKeys).map((columnKeys, colIndex) => (
+                <div key={colIndex} className="flex flex-1 flex-col gap-3">
+                  {columnKeys.map((key) => {
+                    const widget = getWidgetDefinition(key)!;
+                    return (
+                      <SortableCard key={key} id={key}>
+                        <ListCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+                      </SortableCard>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {actionKeys.length > 0 && (
-        <SortableContext items={actionKeys} strategy={rectSortingStrategy}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {actionKeys.map((key) => {
-              const widget = getWidgetDefinition(key)!;
-              const inner =
-                key === "edit_product" ? (
-                  <EditProductCard onRemove={() => onRemoveWidget(key)} />
-                ) : key === "edit_collection" ? (
-                  <EditCollectionCard onRemove={() => onRemoveWidget(key)} />
-                ) : key === "create_order" ? (
-                  <CreateOrderCard onRemove={() => onRemoveWidget(key)} />
-                ) : (
-                  <ActionCard
-                    title={widget.title}
-                    widgetKey={key}
-                    onRemove={() => onRemoveWidget(key)}
-                  />
-                );
-
-              return (
-                <SortableCard key={key} id={key}>
-                  {inner}
-                </SortableCard>
-              );
-            })}
-          </div>
-        </SortableContext>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={makeDragEndHandler(actionKeys, (r) => [...metricKeys, ...listKeys, ...r])}
+        >
+          <SortableContext items={actionKeys} strategy={rectSortingStrategy}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              {splitIntoColumns(actionKeys).map((columnKeys, colIndex) => (
+                <div key={colIndex} className="flex flex-1 flex-col gap-3">
+                  {columnKeys.map((key) => {
+                    const widget = getWidgetDefinition(key)!;
+                    const inner =
+                      key === "edit_product" ? (
+                        <EditProductCard onRemove={() => onRemoveWidget(key)} />
+                      ) : key === "edit_collection" ? (
+                        <EditCollectionCard onRemove={() => onRemoveWidget(key)} />
+                      ) : key === "create_order" ? (
+                        <CreateOrderCard onRemove={() => onRemoveWidget(key)} />
+                      ) : (
+                        <ActionCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+                      );
+                    return (
+                      <SortableCard key={key} id={key}>
+                        {inner}
+                      </SortableCard>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {selectedKeys.length === 0 && (
@@ -396,7 +407,7 @@ function WidgetGrid({
           No widgets yet — use &quot;Add widget&quot; to build your dashboard.
         </p>
       )}
-    </DndContext>
+    </>
   );
 }
 
@@ -525,7 +536,7 @@ function ActionCard({ title, widgetKey, onRemove }: { title: string; widgetKey: 
   }
 
   return (
-    <div className="group relative rounded-lg border border-neutral-200 p-4">
+    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
       <RemoveButton onRemove={onRemove} />
       <p className="mb-3 text-sm font-medium text-neutral-900">{title}</p>
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
@@ -606,7 +617,7 @@ function CreateOrderCard({ onRemove }: { onRemove: () => void }) {
   }
 
   return (
-    <div className="group relative rounded-lg border border-neutral-200 p-4">
+    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
       <RemoveButton onRemove={onRemove} />
       <p className="mb-3 text-sm font-medium text-neutral-900">
         Create order
@@ -787,7 +798,7 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
   }
 
   return (
-    <div className="group relative rounded-lg border border-neutral-200 p-4">
+    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
       <RemoveButton onRemove={onRemove} />
       <p className="mb-3 text-sm font-medium text-neutral-900">Edit product</p>
 
@@ -1103,7 +1114,7 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
   }
 
   return (
-    <div className="group relative rounded-lg border border-neutral-200 p-4">
+    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
       <RemoveButton onRemove={onRemove} />
 
       <p className="mb-3 text-sm font-medium text-neutral-900">
