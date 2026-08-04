@@ -75,7 +75,7 @@ function baseResponses(overrides: Record<string, unknown> = {}) {
 }
 
 function mockWith(overrides: Record<string, unknown> = {}) {
-  const responses = baseResponses(overrides);
+  const responses: Record<string, unknown> = baseResponses(overrides);
   mockedShopifyGraphQL.mockImplementation((query: string) => {
     if (!(query in responses)) {
       throw new Error(`Unexpected query in test mock: ${query.slice(0, 60)}...`);
