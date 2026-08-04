@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
+import { isShopifyApiError } from "@/lib/shopify/errors";
 import { COLLECTION_PRODUCTS_QUERY } from "@/lib/shopify/queries/collection-products";
 import { ADD_PRODUCTS_TO_COLLECTION_MUTATION } from "@/lib/shopify/mutations/add-products-to-collection";
 import { REMOVE_PRODUCTS_FROM_COLLECTION_MUTATION } from "@/lib/shopify/mutations/remove-products-from-collection";
@@ -63,14 +65,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       products: raw.collection.products.nodes,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Failed to load collection products";
+  } catch (error) {
+    console.error("Failed to load collection products:", error);
 
-    console.error("Failed to load collection products:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+    const mapped = mapShopifyErrorToResponse(
+      error,
+      "Failed to load collection products"
+    );
+
+    return NextResponse.json(mapped.body, {
+      status: mapped.status,
+    });
   }
 }
 
@@ -117,14 +122,30 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err) {
+  } catch (error) {
+    console.error("Add product to collection failed:", error);
+
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
     const message =
-      err instanceof Error
-        ? err.message
+      error instanceof Error
+        ? error.message
         : "Failed to add product to collection";
 
-    console.error("Add product to collection failed:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }
 
@@ -175,13 +196,29 @@ export async function DELETE(req: NextRequest) {
       jobId: raw.collectionRemoveProducts.job.id,
       done: raw.collectionRemoveProducts.job.done,
     });
-  } catch (err) {
+  } catch (error) {
+    console.error("Remove product from collection failed:", error);
+
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
     const message =
-      err instanceof Error
-        ? err.message
+      error instanceof Error
+        ? error.message
         : "Failed to remove product from collection";
 
-    console.error("Remove product from collection failed:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }

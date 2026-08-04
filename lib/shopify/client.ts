@@ -1,10 +1,12 @@
-const SHOPIFY_STORE_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
-const SHOPIFY_ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN;
-const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION ?? "2025-01";
+import {
+  ShopifyUnknownError,
+  classifyShopifyFailure,
+  type ShopifyGraphQLError,
+} from "@/lib/shopify/errors";
 
 interface ShopifyGraphQLResponse<T> {
   data?: T;
-  errors?: Array<{ message: string }>;
+  errors?: ShopifyGraphQLError[];
   extensions?: {
     cost?: {
       requestedQueryCost: number;
@@ -18,6 +20,28 @@ interface ShopifyGraphQLResponse<T> {
   };
 }
 
+function getShopifyConfig() {
+  const storeDomain = process.env.SHOPIFY_STORE_DOMAIN;
+  const adminToken = process.env.SHOPIFY_ADMIN_TOKEN;
+  const apiVersion = process.env.SHOPIFY_API_VERSION ?? "2026-07";
+
+  if (!storeDomain || !adminToken) {
+    throw new ShopifyUnknownError(
+      "Missing SHOPIFY_STORE_DOMAIN or SHOPIFY_ADMIN_TOKEN env vars"
+    );
+  }
+
+  return {
+    storeDomain,
+    adminToken,
+    apiVersion,
+  };
+}
+
+function describeCause(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
 /**
  * Server-only. Never import this from a client component.
  * Wraps calls to the Shopify Admin GraphQL API using a single
@@ -27,39 +51,54 @@ export async function shopifyGraphQL<T>(
   query: string,
   variables?: Record<string, unknown>
 ): Promise<T> {
-  if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
-    throw new Error(
-      "Missing SHOPIFY_STORE_DOMAIN or SHOPIFY_ADMIN_TOKEN env vars"
+  const { storeDomain, adminToken, apiVersion } =
+    getShopifyConfig();
+
+  let response: Response;
+
+  try {
+    response = await fetch(
+      `https://${storeDomain}/admin/api/${apiVersion}/graphql.json`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shopify-Access-Token": adminToken,
+        },
+        body: JSON.stringify({ query, variables }),
+      }
     );
+  } catch (cause) {
+    throw classifyShopifyFailure({ cause });
   }
 
-  const res = await fetch(
-    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Shopify-Access-Token": SHOPIFY_ADMIN_TOKEN,
-      },
-      body: JSON.stringify({ query, variables }),
-      // Phase 4 TODO: layer in the short-lived server-side cache here
-      // for read queries, since all users share one store's data.
+  let json: ShopifyGraphQLResponse<T>;
+
+  try {
+    json = (await response.json()) as ShopifyGraphQLResponse<T>;
+  } catch (cause) {
+    if (!response.ok) {
+      throw classifyShopifyFailure({
+        status: response.status,
+      });
     }
-  );
 
-  const json = (await res.json()) as ShopifyGraphQLResponse<T>;
-
-  if (json.errors?.length) {
-    throw new Error(
-      `Shopify GraphQL error: ${json.errors.map((e) => e.message).join(", ")}`
+    throw new ShopifyUnknownError(
+      `Shopify returned invalid JSON: ${describeCause(cause)}`
     );
   }
 
-  // Phase 4 TODO: track json.extensions?.cost against the throttle
-  // bucket and back off / queue if currentlyAvailable gets low.
+  if (!response.ok || json.errors?.length) {
+    throw classifyShopifyFailure({
+      status: response.status,
+      graphQLErrors: json.errors,
+    });
+  }
 
-  if (!json.data) {
-    throw new Error("Shopify GraphQL returned no data");
+  if (json.data === undefined) {
+    throw new ShopifyUnknownError(
+      "Shopify GraphQL returned no data"
+    );
   }
 
   return json.data;

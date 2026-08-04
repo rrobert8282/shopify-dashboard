@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { LIST_COLLECTIONS_QUERY } from "@/lib/shopify/queries/list-collections";
 
 interface ListCollectionsResponse {
@@ -32,12 +33,16 @@ export async function GET() {
     }));
 
     return NextResponse.json({ collections });
-  } catch (err) {
-    console.error("Failed to list collections:", err);
+  } catch (error) {
+    console.error("Failed to list collections:", error);
 
-    return NextResponse.json(
-      { error: "Failed to load collections" },
-      { status: 502 }
+    const mapped = mapShopifyErrorToResponse(
+      error,
+      "Failed to load collections"
     );
+
+    return NextResponse.json(mapped.body, {
+      status: mapped.status,
+    });
   }
 }

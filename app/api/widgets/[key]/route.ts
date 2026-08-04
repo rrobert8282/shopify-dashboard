@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getWidgetDefinition } from "@/lib/widgets/catalog";
 import { normalizeWidgetConfig } from "@/lib/widgets/config";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { MOCK_WIDGET_DATA } from "@/lib/widgets/mock-data";
 
 export async function GET(
@@ -43,12 +44,16 @@ export async function GET(
     const data = widget.transform(raw, config);
 
     return NextResponse.json(data);
-  } catch (err) {
-    console.error(`Widget "${key}" fetch failed:`, err);
+  } catch (error) {
+    console.error(`Widget "${key}" fetch failed:`, error);
 
-    return NextResponse.json(
-      { error: "Failed to load widget data" },
-      { status: 502 }
+    const mapped = mapShopifyErrorToResponse(
+      error,
+      "Failed to load widget data"
     );
+
+    return NextResponse.json(mapped.body, {
+      status: mapped.status,
+    });
   }
 }

@@ -4,10 +4,15 @@ import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { WIDGET_CATALOG, getWidgetDefinition } from "@/lib/widgets/catalog";
-import { useWidgetData } from "@/lib/widgets/useWidgetData";
 import { ACTION_REGISTRY, getActionDefinition } from "@/lib/widgets/actions";
 import { useTheme } from "@/lib/theme";
 import { CSS } from "@dnd-kit/utilities";
+
+import {
+  useWidgetData,
+  type WidgetDataError,
+} from "@/lib/widgets/useWidgetData";
+
 import {
   SHOPIFY_PRODUCTS_QUERY_KEY,
   SHOPIFY_CUSTOMERS_QUERY_KEY,
@@ -317,13 +322,23 @@ function ThemeToggle() {
 
 function ResetDemoDataButton() {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [status, setStatus] =
+    useState<"idle" | "working" | "done" | "error">("idle");
+  const [errorMessage, setErrorMessage] =
+    useState<string | null>(null);
 
   async function handleReset() {
-    if (!confirm("This deletes every demo product/order created through this dashboard, for all users. Continue?")) {
+    if (
+      !confirm(
+        "This deletes every demo product/order created through this dashboard, for all users. Continue?"
+      )
+    ) {
       return;
     }
+
     setStatus("working");
+    setErrorMessage(null);
+
     try {
       const res = await fetch("/api/admin/reset-demo-data", {
         method: "POST",
@@ -349,21 +364,44 @@ function ResetDemoDataButton() {
       ]);
 
       setStatus("done");
-    } catch {
+    } catch (error) {
       setStatus("error");
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Reset failed"
+      );
     }
-    setTimeout(() => setStatus("idle"), 3000);
+
+    setTimeout(() => {
+      setStatus("idle");
+      setErrorMessage(null);
+    }, 5000);
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleReset}
-      disabled={status === "working"}
-      className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-700 disabled:opacity-50"
-    >
-      {status === "working" ? "Resetting…" : status === "done" ? "Reset ✓" : status === "error" ? "Failed" : "Reset demo data"}
-    </button>
+    <div className="relative">
+      <button
+        type="button"
+        onClick={handleReset}
+        disabled={status === "working"}
+        className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-700 disabled:opacity-50"
+      >
+        {status === "working"
+          ? "Resetting…"
+          : status === "done"
+            ? "Reset ✓"
+            : status === "error"
+              ? "Failed"
+              : "Reset demo data"}
+      </button>
+
+      {status === "error" && errorMessage && (
+        <p className="absolute right-0 top-full z-20 mt-2 w-72 rounded-md border border-red-200 bg-white p-2 text-xs text-red-600 shadow-lg">
+          {errorMessage}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -684,6 +722,33 @@ function SortableCard({ id, children }: { id: string; children: React.ReactNode 
   );
 }
 
+function WidgetLoadError({
+  error,
+  onRetry,
+  isRetrying,
+}: {
+  error: WidgetDataError;
+  onRetry: () => void;
+  isRetrying: boolean;
+}) {
+  return (
+    <div className="mt-2">
+      <p className="text-xs text-red-500">{error.message}</p>
+
+      {error.retryable && (
+        <button
+          type="button"
+          onClick={onRetry}
+          disabled={isRetrying}
+          className="mt-2 rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+        >
+          {isRetrying ? "Retrying…" : "Try again"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function MetricCard({
   title,
   widgetKey,
@@ -697,10 +762,14 @@ function MetricCard({
   onConfigChange: WidgetConfigChangeHandler;
   onRemove: () => void;
 }) {
-  const { data, isLoading, isError } = useWidgetData(
-    widgetKey,
-    config
-  );
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useWidgetData(widgetKey, config);
 
   const value = isLoading
     ? "…"
@@ -733,10 +802,12 @@ function MetricCard({
         {value}
       </p>
 
-      {isError && (
-        <p className="mt-1 text-xs text-red-500">
-          Couldn&apos;t load this widget
-        </p>
+      {isError && error && (
+        <WidgetLoadError
+          error={error}
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       )}
     </div>
   );
@@ -755,10 +826,14 @@ function ListCard({
   onConfigChange: WidgetConfigChangeHandler;
   onRemove: () => void;
 }) {
-  const { data, isLoading, isError } = useWidgetData(
-    widgetKey,
-    config
-  );
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useWidgetData(widgetKey, config);
 
   const rows = data?.type === "list" ? data.rows : [];
 
@@ -778,10 +853,12 @@ function ListCard({
 
       {isLoading ? (
         <p className="text-sm text-neutral-400">Loading…</p>
-      ) : isError ? (
-        <p className="text-sm text-red-500">
-          Couldn&apos;t load this widget.
-        </p>
+      ) : isError && error ? (
+        <WidgetLoadError
+          error={error}
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : rows.length === 0 ? (
         <p className="text-sm text-neutral-400">No data.</p>
       ) : (
@@ -1006,12 +1083,14 @@ function CreateOrderCard({ onRemove }: { onRemove: () => void }) {
     data: products = [],
     isLoading: productsLoading,
     isError: productsError,
+    error: productsLoadError,
   } = useShopifyProducts();
 
   const {
     data: customers = [],
     isLoading: customersLoading,
     isError: customersError,
+    error: customersLoadError,
   } = useShopifyCustomers();
 
 
@@ -1065,7 +1144,8 @@ function CreateOrderCard({ onRemove }: { onRemove: () => void }) {
         </p>
       ) : productsError ? (
         <p className="text-sm text-red-500">
-          Couldn&apos;t load products.
+          {productsLoadError?.message ??
+            "Couldn't load products."}
         </p>
       ) : products.length === 0 ? (
         <p className="text-sm text-neutral-400">
@@ -1075,7 +1155,9 @@ function CreateOrderCard({ onRemove }: { onRemove: () => void }) {
         <form onSubmit={handleSubmit} className="flex flex-col gap-2">
           {customersError && (
             <p className="text-xs text-amber-600">
-              Customers couldn&apos;t load. Guest drafts are still available.
+              {customersLoadError?.message ??
+                "Customers couldn't load."}{" "}
+              Guest drafts are still available.
             </p>
           )}
           <select
@@ -1144,8 +1226,8 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
     data: products = [],
     isLoading: productsLoading,
     isError: productsError,
+    error: productsLoadError,
   } = useShopifyProducts();
-
 
   const [selectedId, setSelectedId] = useState("");
   const [title, setTitle] = useState("");
@@ -1242,7 +1324,8 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
         <p className="text-sm text-neutral-400">Loading products…</p>
       ) : productsError ? (
         <p className="text-sm text-red-500">
-          Couldn&apos;t load products.
+          {productsLoadError?.message ??
+            "Couldn't load products."}
         </p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -1316,12 +1399,14 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
     data: collections = [],
     isLoading: collectionsLoading,
     isError: collectionsError,
+    error: collectionsLoadError,
   } = useShopifyCollections();
 
   const {
     data: allProducts = [],
     isLoading: productsLoading,
     isError: productsError,
+    error: productsLoadError,
   } = useShopifyProducts();
 
   const [selectedId, setSelectedId] = useState("");
@@ -1332,6 +1417,7 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
     data: collectionProducts = [],
     isLoading: membershipLoading,
     isError: membershipError,
+    error: membershipLoadError,
   } = useShopifyCollectionProducts(selectedId);
 
   const [status, setStatus] =
@@ -1561,7 +1647,8 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
         <p className="text-sm text-neutral-400">Loading collections…</p>
       ) : collectionsError ? (
         <p className="text-sm text-red-500">
-          Couldn&apos;t load collections.
+          {collectionsLoadError?.message ??
+            "Couldn't load collections."}
         </p>
       ) : collections.length === 0 ? (
         <p className="text-sm text-neutral-400">
@@ -1629,7 +1716,9 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
                   </p>
                 ) : membershipError || productsError ? (
                   <p className="text-xs text-red-500">
-                    Couldn&apos;t load collection products.
+                    {membershipLoadError?.message ??
+                      productsLoadError?.message ??
+                      "Couldn't load collection products."}
                   </p>
                 ) : (
                   <div className="flex flex-col gap-2">

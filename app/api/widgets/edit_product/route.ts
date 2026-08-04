@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
+import { isShopifyApiError } from "@/lib/shopify/errors";
 import { updateProductFull } from "@/lib/shopify/product-actions";
 import { DELETE_PRODUCT_MUTATION } from "@/lib/shopify/mutations/delete-product";
 
@@ -28,10 +30,30 @@ export async function PATCH(req: NextRequest) {
   try {
     const gid = await updateProductFull(productId, variantId, inventoryItemId, { title, price, stock });
     return NextResponse.json({ success: true, gid });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update product";
-    console.error("Update product failed:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+  } catch (error) {
+    console.error("Update product failed:", error);
+
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to update product";
+
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }
 
@@ -57,9 +79,29 @@ export async function DELETE(req: NextRequest) {
     await prisma.demoActivityLog.deleteMany({ where: { shopifyGid: productId } });
 
     return NextResponse.json({ success: true });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to delete product";
-    console.error("Delete product failed:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+  } catch (error) {
+    console.error("Delete product failed:", error);
+
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to delete product";
+
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }

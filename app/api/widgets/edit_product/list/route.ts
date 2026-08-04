@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { LIST_PRODUCTS_QUERY } from "@/lib/shopify/queries/list-products";
 
 interface ListProductsResponse {
@@ -49,8 +50,16 @@ export async function GET() {
       .filter((p): p is NonNullable<typeof p> => p !== null);
 
     return NextResponse.json({ products });
-  } catch (err) {
-    console.error("Failed to list products:", err);
-    return NextResponse.json({ error: "Failed to load products" }, { status: 502 });
+  } catch (error) {
+    console.error("Failed to list products:", error);
+
+    const mapped = mapShopifyErrorToResponse(
+      error,
+      "Failed to load products"
+    );
+
+    return NextResponse.json(mapped.body, {
+      status: mapped.status,
+    });
   }
 }

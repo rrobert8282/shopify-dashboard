@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
+import { isShopifyApiError } from "@/lib/shopify/errors";
 import { getActionDefinition } from "@/lib/widgets/actions";
 
 export async function POST(
@@ -52,9 +54,29 @@ export async function POST(
     });
 
     return NextResponse.json({ success: true, gid });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to complete action";
-    console.error(`Action "${key}" failed:`, err);
-    return NextResponse.json({ error: message }, { status: 502 });
+  } catch (error) {
+    console.error(`Action "${key}" failed:`, error);
+
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to complete action";
+
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }

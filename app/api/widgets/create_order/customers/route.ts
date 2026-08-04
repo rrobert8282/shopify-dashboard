@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { LIST_CUSTOMERS_QUERY } from "@/lib/shopify/queries/list-customers";
 
 interface ListCustomersResponse {
@@ -36,12 +37,16 @@ export async function GET() {
     }));
 
     return NextResponse.json({ customers });
-  } catch (err) {
-    console.error("Failed to list customers:", err);
+  } catch (error) {
+    console.error("Failed to list customers:", error);
 
-    return NextResponse.json(
-      { error: "Failed to load customers" },
-      { status: 502 }
+    const mapped = mapShopifyErrorToResponse(
+      error,
+      "Failed to load customers"
     );
+
+    return NextResponse.json(mapped.body, {
+      status: mapped.status,
+    });
   }
 }

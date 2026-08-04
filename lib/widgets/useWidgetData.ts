@@ -1,11 +1,30 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import type { ShopifyErrorCode } from "@/lib/shopify/errors";
 import type { WidgetData } from "@/lib/widgets/mock-data";
 import {
   normalizeWidgetConfig,
   type WidgetConfig,
 } from "@/lib/widgets/config";
+
+interface WidgetErrorResponse {
+  error?: string;
+  code?: ShopifyErrorCode;
+  retryable?: boolean;
+}
+
+export class WidgetDataError extends Error {
+  constructor(
+    message: string,
+    public readonly code: ShopifyErrorCode,
+    public readonly retryable: boolean,
+    public readonly status: number
+  ) {
+    super(message);
+    this.name = "WidgetDataError";
+  }
+}
 
 export function useWidgetData(
   key: string,
@@ -24,20 +43,31 @@ export function useWidgetData(
 
   const queryString = params.toString();
 
-  return useQuery<WidgetData>({
+  return useQuery<WidgetData, WidgetDataError>({
     queryKey: ["widget", key, config],
     queryFn: async () => {
       const url = `/api/widgets/${key}${
         queryString ? `?${queryString}` : ""
       }`;
 
-      const res = await fetch(url);
+      const response = await fetch(url);
 
-      if (!res.ok) {
-        throw new Error("Failed to load widget data");
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as
+          | WidgetErrorResponse
+          | null;
+
+        throw new WidgetDataError(
+          body?.error ?? "Failed to load widget data",
+          body?.code ?? "SHOPIFY_UNKNOWN",
+          body?.retryable ?? false,
+          response.status
+        );
       }
 
-      return res.json();
+      return response.json() as Promise<WidgetData>;
     },
+    retry: (failureCount, error) =>
+      error.retryable && failureCount < 2,
   });
 }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
+import { isShopifyApiError } from "@/lib/shopify/errors";
 import { UPDATE_COLLECTION_MUTATION } from "@/lib/shopify/mutations/update-collection";
 import { DELETE_COLLECTION_MUTATION } from "@/lib/shopify/mutations/delete-collection";
 
@@ -66,12 +68,30 @@ export async function PATCH(req: NextRequest) {
       success: true,
       gid: raw.collectionUpdate.collection.id,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to update collection";
+  } catch (error) {
+    console.error("Update collection failed:", error);
 
-    console.error("Update collection failed:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to update collection";
+
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }
 
@@ -116,11 +136,29 @@ export async function DELETE(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to delete collection";
+  } catch (error) {
+    console.error("Delete collection failed:", error);
 
-    console.error("Delete collection failed:", err);
-    return NextResponse.json({ error: message }, { status: 502 });
+    if (isShopifyApiError(error)) {
+      const mapped = mapShopifyErrorToResponse(error);
+
+      return NextResponse.json(mapped.body, {
+        status: mapped.status,
+      });
+    }
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to delete collection";
+
+    return NextResponse.json(
+      {
+        error: message,
+        code: "ACTION_FAILED",
+        retryable: false,
+      },
+      { status: 502 }
+    );
   }
 }
