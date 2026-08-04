@@ -1,24 +1,30 @@
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-const thirtyDaysAgo = new Date(Date.now() - THIRTY_DAYS_MS).toISOString();
+import type { WidgetDays } from "@/lib/widgets/config";
 
-export const REVENUE_30D_QUERY = `
-  query Revenue30d {
-    orders(
-      first: 250
-      sortKey: CREATED_AT
-      reverse: true
-      query: "created_at:>='${thirtyDaysAgo}'"
-    ) {
-      nodes {
-        totalPriceSet {
-          shopMoney {
-            amount
+export function buildRevenueQuery(days: WidgetDays = 30): string {
+  const rangeMs = days * 24 * 60 * 60 * 1000;
+  const createdAfter = new Date(Date.now() - rangeMs).toISOString();
+
+  return `
+    query RevenueByRange {
+      orders(
+        first: 250
+        sortKey: CREATED_AT
+        reverse: true
+        query: "created_at:>='${createdAfter}'"
+      ) {
+        nodes {
+          totalPriceSet {
+            shopMoney {
+              amount
+            }
           }
         }
-      }
-      pageInfo {
-        hasNextPage
+        pageInfo {
+          hasNextPage
+        }
       }
     }
-  }
-`;
+  `;
+}
+
+export const REVENUE_30D_QUERY = buildRevenueQuery(30);

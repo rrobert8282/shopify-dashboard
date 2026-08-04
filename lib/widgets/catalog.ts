@@ -1,14 +1,16 @@
-import { REVENUE_30D_QUERY } from "@/lib/shopify/queries/revenue-30d";
+import { buildRevenueQuery } from "@/lib/shopify/queries/revenue-30d";
 import { ORDERS_COUNT_QUERY } from "@/lib/shopify/queries/orders-count";
 import { CUSTOMERS_COUNT_QUERY } from "@/lib/shopify/queries/customers-count";
 import { TOP_PRODUCTS_QUERY } from "@/lib/shopify/queries/top-products";
-import { RECENT_ORDERS_QUERY } from "@/lib/shopify/queries/recent-orders";
+import { buildRecentOrdersQuery } from "@/lib/shopify/queries/recent-orders";
 
 import { transformRevenue30d } from "@/lib/widgets/transforms/revenue-30d";
 import { transformOrdersCount } from "@/lib/widgets/transforms/orders-count";
 import { transformCustomersCount } from "@/lib/widgets/transforms/customers-count";
 import { transformTopProducts } from "@/lib/widgets/transforms/top-products";
 import { transformRecentOrders } from "@/lib/widgets/transforms/recent-orders";
+
+import type { WidgetConfig } from "@/lib/widgets/config";
 
 export type WidgetCategory = "metric" | "list" | "chart" | "action";
 
@@ -17,16 +19,20 @@ export interface WidgetDefinition {
   title: string;
   category: WidgetCategory;
   description?: string;
+  defaultConfig?: WidgetConfig;
   query?: string;
-  transform?: (raw: unknown) => unknown;
+  buildQuery?: (config: WidgetConfig) => string;
+  transform?: (raw: unknown, config: WidgetConfig) => unknown;
 }
 
 export const WIDGET_CATALOG: WidgetDefinition[] = [
   {
     key: "revenue_30d",
-    title: "Revenue (30d)",
+    title: "Revenue",
     category: "metric",
-    query: REVENUE_30D_QUERY,
+    defaultConfig: { days: 30 },
+    buildQuery: (config) =>
+      buildRevenueQuery(config.days ?? 30),
     transform: transformRevenue30d,
   },
   {
@@ -47,6 +53,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     key: "top_products",
     title: "Top products",
     category: "list",
+    defaultConfig: { limit: 5 },
     query: TOP_PRODUCTS_QUERY,
     transform: transformTopProducts,
   },
@@ -54,7 +61,9 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     key: "recent_orders",
     title: "Recent orders",
     category: "list",
-    query: RECENT_ORDERS_QUERY,
+    defaultConfig: { limit: 5 },
+    buildQuery: (config) =>
+      buildRecentOrdersQuery(config.limit ?? 5),
     transform: transformRecentOrders,
   },
   {

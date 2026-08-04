@@ -1,4 +1,5 @@
 import type { WidgetData } from "@/lib/widgets/mock-data";
+import type { WidgetConfig } from "@/lib/widgets/config";
 
 interface TopProductsResponse {
   orders: {
@@ -22,7 +23,11 @@ interface TopProductsResponse {
   };
 }
 
-export function transformTopProducts(raw: unknown): WidgetData {
+export function transformTopProducts(
+  raw: unknown,
+  config: WidgetConfig = { limit: 5 }
+): WidgetData {
+
   const data = raw as TopProductsResponse;
   const totals = new Map<string, { title: string; quantity: number }>();
 
@@ -45,7 +50,7 @@ export function transformTopProducts(raw: unknown): WidgetData {
       (a, b) =>
         b.quantity - a.quantity || a.title.localeCompare(b.title),
     )
-    .slice(0, 5)
+    .slice(0, config.limit ?? 5)
     .map(({ title, quantity }) => ({
       label: title,
       value: `${quantity} sold`,
