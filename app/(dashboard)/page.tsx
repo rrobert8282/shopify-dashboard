@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { WIDGET_CATALOG, getWidgetDefinition } from "@/lib/widgets/catalog";
 import { useWidgetData } from "@/lib/widgets/useWidgetData";
 import { ACTION_REGISTRY, getActionDefinition } from "@/lib/widgets/actions";
+import { CSS } from "@dnd-kit/utilities";
 import {
   SHOPIFY_PRODUCTS_QUERY_KEY,
   SHOPIFY_CUSTOMERS_QUERY_KEY,
@@ -33,7 +34,16 @@ import {
   arrayMove,
   useSortable,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+
+
+
+import {
+  isConfigurableWidgetKey,
+  normalizeWidgetConfig,
+  WIDGET_DAY_OPTIONS,
+  WIDGET_LIMIT_OPTIONS,
+  type WidgetConfig,
+} from "@/lib/widgets/config";
 
 const DEFAULT_WIDGET_KEYS = [
   "revenue_30d",
@@ -43,12 +53,28 @@ const DEFAULT_WIDGET_KEYS = [
   "recent_orders",
 ];
 
+type WidgetConfigMap = Record<string, WidgetConfig>;
+
+type WidgetConfigChangeHandler = (
+  widgetKey: string,
+  config: WidgetConfig
+) => Promise<void>;
+
+
 function useSavedLayout() {
-  return useQuery<{ layout: string[]; initialized: boolean }>({
+  return useQuery<{
+    layout: string[];
+    configs: WidgetConfigMap;
+    initialized: boolean;
+  }>({
     queryKey: ["layout"],
     queryFn: async () => {
       const res = await fetch("/api/layout");
-      if (!res.ok) throw new Error("Failed to load layout");
+
+      if (!res.ok) {
+        throw new Error("Failed to load layout");
+      }
+
       return res.json();
     },
   });
@@ -86,16 +112,34 @@ export default function DashboardPage() {
   const { data: session } = useSession();
   const { data: savedLayout, isLoading: layoutLoading } = useSavedLayout();
   const [selectedKeys, setSelectedKeys] = useState<string[] | null>(null);
+  const [widgetConfigs, setWidgetConfigs] =
+    useState<WidgetConfigMap>({});
 
   useEffect(() => {
-    if (selectedKeys !== null || layoutLoading || savedLayout === undefined) return;
+    if (
+      selectedKeys !== null ||
+      layoutLoading ||
+      savedLayout === undefined
+    ) {
+      return;
+    }
 
     if (savedLayout.initialized) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedKeys(savedLayout.layout);
+      setWidgetConfigs(savedLayout.configs ?? {});
     } else {
+      const defaultConfigs = Object.fromEntries(
+        DEFAULT_WIDGET_KEYS.map((key) => [
+          key,
+          normalizeWidgetConfig(key, null),
+        ])
+      );
+
       setSelectedKeys(DEFAULT_WIDGET_KEYS);
-      saveLayout(DEFAULT_WIDGET_KEYS);
+      setWidgetConfigs(defaultConfigs);
+
+      void saveLayout(DEFAULT_WIDGET_KEYS);
     }
   }, [savedLayout, layoutLoading, selectedKeys]);
 
@@ -104,6 +148,10 @@ export default function DashboardPage() {
 
     const next = [...selectedKeys, key];
     setSelectedKeys(next);
+    setWidgetConfigs((current) => ({
+      ...current,
+      [key]: normalizeWidgetConfig(key, null),
+    }));
     void saveLayout(next);
   }
 
@@ -112,12 +160,78 @@ export default function DashboardPage() {
 
     const next = selectedKeys.filter((existingKey) => existingKey !== key);
     setSelectedKeys(next);
+    setWidgetConfigs((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(
+          ([widgetKey]) => widgetKey !== key
+        )
+      )
+    );
     void saveLayout(next);
   }
 
   function reorderWidgets(next: string[]) {
     setSelectedKeys(next);
     void saveLayout(next);
+  }
+
+  async function updateWidgetConfig(
+    widgetKey: string,
+    requestedConfig: WidgetConfig
+  ) {
+    const previousConfig = normalizeWidgetConfig(
+      widgetKey,
+      widgetConfigs[widgetKey]
+    );
+
+    const nextConfig = normalizeWidgetConfig(
+      widgetKey,
+      requestedConfig
+    );
+
+    setWidgetConfigs((current) => ({
+      ...current,
+      [widgetKey]: nextConfig,
+    }));
+
+    try {
+      // If this widget was just added, wait for its UserWidget row.
+      await layoutSaveQueue;
+
+      const res = await fetch("/api/layout", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          widgetKey,
+          config: nextConfig,
+        }),
+      });
+
+      const body = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          body.error ?? "Failed to save widget settings"
+        );
+      }
+
+      const savedConfig = normalizeWidgetConfig(
+        widgetKey,
+        body.config
+      );
+
+      setWidgetConfigs((current) => ({
+        ...current,
+        [widgetKey]: savedConfig,
+      }));
+    } catch (error) {
+      setWidgetConfigs((current) => ({
+        ...current,
+        [widgetKey]: previousConfig,
+      }));
+
+      throw error;
+    }
   }
 
   if (selectedKeys === null) {
@@ -138,6 +252,8 @@ export default function DashboardPage() {
 
       <WidgetGrid
         selectedKeys={selectedKeys}
+        configs={widgetConfigs}
+        onConfigChange={updateWidgetConfig}
         onRemoveWidget={removeWidget}
         onReorder={reorderWidgets}
       />
@@ -295,27 +411,56 @@ function splitIntoColumns(keys: string[]): [string[], string[]] {
 
 function WidgetGrid({
   selectedKeys,
+  configs,
+  onConfigChange,
   onRemoveWidget,
   onReorder,
 }: {
   selectedKeys: string[];
+  configs: WidgetConfigMap;
+  onConfigChange: WidgetConfigChangeHandler;
   onRemoveWidget: (key: string) => void;
   onReorder: (next: string[]) => void;
 }) {
-  const metricKeys = selectedKeys.filter((k) => getWidgetDefinition(k)?.category === "metric");
-  const listKeys = selectedKeys.filter((k) => getWidgetDefinition(k)?.category === "list");
-  const actionKeys = selectedKeys.filter((k) => getWidgetDefinition(k)?.category === "action");
+  const metricKeys = selectedKeys.filter(
+    (key) => getWidgetDefinition(key)?.category === "metric"
+  );
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const listKeys = selectedKeys.filter(
+    (key) => getWidgetDefinition(key)?.category === "list"
+  );
 
-  function makeDragEndHandler(sectionKeys: string[], rebuild: (reordered: string[]) => string[]) {
+  const actionKeys = selectedKeys.filter(
+    (key) => getWidgetDefinition(key)?.category === "action"
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 4 },
+    })
+  );
+
+  function makeDragEndHandler(
+    sectionKeys: string[],
+    rebuild: (reordered: string[]) => string[]
+  ) {
     return (event: DragEndEvent) => {
       const { active, over } = event;
-      if (!over || active.id === over.id) return;
+
+      if (!over || active.id === over.id) {
+        return;
+      }
+
       const oldIndex = sectionKeys.indexOf(String(active.id));
       const newIndex = sectionKeys.indexOf(String(over.id));
-      if (oldIndex === -1 || newIndex === -1) return;
-      onReorder(rebuild(arrayMove(sectionKeys, oldIndex, newIndex)));
+
+      if (oldIndex === -1 || newIndex === -1) {
+        return;
+      }
+
+      onReorder(
+        rebuild(arrayMove(sectionKeys, oldIndex, newIndex))
+      );
     };
   }
 
@@ -325,15 +470,35 @@ function WidgetGrid({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          onDragEnd={makeDragEndHandler(metricKeys, (r) => [...r, ...listKeys, ...actionKeys])}
+          onDragEnd={makeDragEndHandler(
+            metricKeys,
+            (reordered) => [
+              ...reordered,
+              ...listKeys,
+              ...actionKeys,
+            ]
+          )}
         >
-          <SortableContext items={metricKeys} strategy={rectSortingStrategy}>
-            <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3 items-start">
+          <SortableContext
+            items={metricKeys}
+            strategy={rectSortingStrategy}
+          >
+            <div className="mb-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
               {metricKeys.map((key) => {
                 const widget = getWidgetDefinition(key)!;
+
                 return (
                   <SortableCard key={key} id={key}>
-                    <MetricCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+                    <MetricCard
+                      title={widget.title}
+                      widgetKey={key}
+                      config={normalizeWidgetConfig(
+                        key,
+                        configs[key]
+                      )}
+                      onConfigChange={onConfigChange}
+                      onRemove={() => onRemoveWidget(key)}
+                    />
                   </SortableCard>
                 );
               })}
@@ -346,22 +511,50 @@ function WidgetGrid({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          onDragEnd={makeDragEndHandler(listKeys, (r) => [...metricKeys, ...r, ...actionKeys])}
+          onDragEnd={makeDragEndHandler(
+            listKeys,
+            (reordered) => [
+              ...metricKeys,
+              ...reordered,
+              ...actionKeys,
+            ]
+          )}
         >
-          <SortableContext items={listKeys} strategy={rectSortingStrategy}>
+          <SortableContext
+            items={listKeys}
+            strategy={rectSortingStrategy}
+          >
             <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-start">
-              {splitIntoColumns(listKeys).map((columnKeys, colIndex) => (
-                <div key={colIndex} className="flex flex-1 flex-col gap-3">
-                  {columnKeys.map((key) => {
-                    const widget = getWidgetDefinition(key)!;
-                    return (
-                      <SortableCard key={key} id={key}>
-                        <ListCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
-                      </SortableCard>
-                    );
-                  })}
-                </div>
-              ))}
+              {splitIntoColumns(listKeys).map(
+                (columnKeys, columnIndex) => (
+                  <div
+                    key={columnIndex}
+                    className="flex flex-1 flex-col gap-3"
+                  >
+                    {columnKeys.map((key) => {
+                      const widget =
+                        getWidgetDefinition(key)!;
+
+                      return (
+                        <SortableCard key={key} id={key}>
+                          <ListCard
+                            title={widget.title}
+                            widgetKey={key}
+                            config={normalizeWidgetConfig(
+                              key,
+                              configs[key]
+                            )}
+                            onConfigChange={onConfigChange}
+                            onRemove={() =>
+                              onRemoveWidget(key)
+                            }
+                          />
+                        </SortableCard>
+                      );
+                    })}
+                  </div>
+                )
+              )}
             </div>
           </SortableContext>
         </DndContext>
@@ -371,32 +564,68 @@ function WidgetGrid({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          onDragEnd={makeDragEndHandler(actionKeys, (r) => [...metricKeys, ...listKeys, ...r])}
+          onDragEnd={makeDragEndHandler(
+            actionKeys,
+            (reordered) => [
+              ...metricKeys,
+              ...listKeys,
+              ...reordered,
+            ]
+          )}
         >
-          <SortableContext items={actionKeys} strategy={rectSortingStrategy}>
+          <SortableContext
+            items={actionKeys}
+            strategy={rectSortingStrategy}
+          >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-              {splitIntoColumns(actionKeys).map((columnKeys, colIndex) => (
-                <div key={colIndex} className="flex flex-1 flex-col gap-3">
-                  {columnKeys.map((key) => {
-                    const widget = getWidgetDefinition(key)!;
-                    const inner =
-                      key === "edit_product" ? (
-                        <EditProductCard onRemove={() => onRemoveWidget(key)} />
-                      ) : key === "edit_collection" ? (
-                        <EditCollectionCard onRemove={() => onRemoveWidget(key)} />
-                      ) : key === "create_order" ? (
-                        <CreateOrderCard onRemove={() => onRemoveWidget(key)} />
-                      ) : (
-                        <ActionCard title={widget.title} widgetKey={key} onRemove={() => onRemoveWidget(key)} />
+              {splitIntoColumns(actionKeys).map(
+                (columnKeys, columnIndex) => (
+                  <div
+                    key={columnIndex}
+                    className="flex flex-1 flex-col gap-3"
+                  >
+                    {columnKeys.map((key) => {
+                      const widget =
+                        getWidgetDefinition(key)!;
+
+                      const inner =
+                        key === "edit_product" ? (
+                          <EditProductCard
+                            onRemove={() =>
+                              onRemoveWidget(key)
+                            }
+                          />
+                        ) : key === "edit_collection" ? (
+                          <EditCollectionCard
+                            onRemove={() =>
+                              onRemoveWidget(key)
+                            }
+                          />
+                        ) : key === "create_order" ? (
+                          <CreateOrderCard
+                            onRemove={() =>
+                              onRemoveWidget(key)
+                            }
+                          />
+                        ) : (
+                          <ActionCard
+                            title={widget.title}
+                            widgetKey={key}
+                            onRemove={() =>
+                              onRemoveWidget(key)
+                            }
+                          />
+                        );
+
+                      return (
+                        <SortableCard key={key} id={key}>
+                          {inner}
+                        </SortableCard>
                       );
-                    return (
-                      <SortableCard key={key} id={key}>
-                        {inner}
-                      </SortableCard>
-                    );
-                  })}
-                </div>
-              ))}
+                    })}
+                  </div>
+                )
+              )}
             </div>
           </SortableContext>
         </DndContext>
@@ -404,7 +633,8 @@ function WidgetGrid({
 
       {selectedKeys.length === 0 && (
         <p className="text-sm text-neutral-400">
-          No widgets yet — use &quot;Add widget&quot; to build your dashboard.
+          No widgets yet — use &quot;Add widget&quot; to build your
+          dashboard.
         </p>
       )}
     </>
@@ -435,45 +665,232 @@ function SortableCard({ id, children }: { id: string; children: React.ReactNode 
   );
 }
 
-function MetricCard({ title, widgetKey, onRemove }: { title: string; widgetKey: string; onRemove: () => void }) {
-  const { data, isLoading, isError } = useWidgetData(widgetKey);
-  const value = isLoading ? "…" : isError ? "—" : data?.type === "metric" ? data.value : "—";
+function MetricCard({
+  title,
+  widgetKey,
+  config,
+  onConfigChange,
+  onRemove,
+}: {
+  title: string;
+  widgetKey: string;
+  config: WidgetConfig;
+  onConfigChange: WidgetConfigChangeHandler;
+  onRemove: () => void;
+}) {
+  const { data, isLoading, isError } = useWidgetData(
+    widgetKey,
+    config
+  );
+
+  const value = isLoading
+    ? "…"
+    : isError
+      ? "—"
+      : data?.type === "metric"
+        ? data.value
+        : "—";
+
+  const displayTitle =
+    widgetKey === "revenue_30d"
+      ? `${title} (${config.days ?? 30}d)`
+      : title;
 
   return (
     <div className="group relative rounded-lg bg-neutral-50 p-4">
       <RemoveButton onRemove={onRemove} />
-      <p className="mb-1 text-xs text-neutral-500">{title}</p>
-      <p className="text-2xl font-medium text-neutral-900">{value}</p>
-      {isError && <p className="mt-1 text-xs text-red-500">Couldn&apos;t load this widget</p>}
+
+      <WidgetSettingsButton
+        widgetKey={widgetKey}
+        config={config}
+        onConfigChange={onConfigChange}
+      />
+
+      <p className="mb-1 text-xs text-neutral-500">
+        {displayTitle}
+      </p>
+
+      <p className="text-2xl font-medium text-neutral-900">
+        {value}
+      </p>
+
+      {isError && (
+        <p className="mt-1 text-xs text-red-500">
+          Couldn&apos;t load this widget
+        </p>
+      )}
     </div>
   );
 }
 
-function ListCard({ title, widgetKey, onRemove }: { title: string; widgetKey: string; onRemove: () => void }) {
-  const { data, isLoading, isError } = useWidgetData(widgetKey);
+function ListCard({
+  title,
+  widgetKey,
+  config,
+  onConfigChange,
+  onRemove,
+}: {
+  title: string;
+  widgetKey: string;
+  config: WidgetConfig;
+  onConfigChange: WidgetConfigChangeHandler;
+  onRemove: () => void;
+}) {
+  const { data, isLoading, isError } = useWidgetData(
+    widgetKey,
+    config
+  );
+
   const rows = data?.type === "list" ? data.rows : [];
 
   return (
     <div className="group relative rounded-xl border border-neutral-200 p-4">
       <RemoveButton onRemove={onRemove} />
-      <p className="mb-3 text-sm font-medium text-neutral-900">{title}</p>
+
+      <WidgetSettingsButton
+        widgetKey={widgetKey}
+        config={config}
+        onConfigChange={onConfigChange}
+      />
+
+      <p className="mb-3 text-sm font-medium text-neutral-900">
+        {title}
+      </p>
+
       {isLoading ? (
         <p className="text-sm text-neutral-400">Loading…</p>
       ) : isError ? (
-        <p className="text-sm text-red-500">Couldn&apos;t load this widget.</p>
+        <p className="text-sm text-red-500">
+          Couldn&apos;t load this widget.
+        </p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-neutral-400">No data.</p>
       ) : (
         <table className="w-full text-sm">
           <tbody>
-            {rows.map((row, i) => (
-              <tr key={row.label} className={i > 0 ? "border-t border-neutral-100" : ""}>
-                <td className="py-1.5 text-neutral-500">{row.label}</td>
-                <td className="py-1.5 text-right text-neutral-900">{row.value}</td>
+            {rows.map((row, index) => (
+              <tr
+                key={row.label}
+                className={
+                  index > 0 ? "border-t border-neutral-100" : ""
+                }
+              >
+                <td className="py-1.5 text-neutral-500">
+                  {row.label}
+                </td>
+
+                <td className="py-1.5 text-right text-neutral-900">
+                  {row.value}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+    </div>
+  );
+}
+
+function WidgetSettingsButton({
+  widgetKey,
+  config,
+  onConfigChange,
+}: {
+  widgetKey: string;
+  config: WidgetConfig;
+  onConfigChange: WidgetConfigChangeHandler;
+}) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] =
+    useState<"idle" | "saving" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  if (!isConfigurableWidgetKey(widgetKey)) {
+    return null;
+  }
+
+  const usesDays = widgetKey === "revenue_30d";
+
+  const value = usesDays
+    ? String(config.days ?? 30)
+    : String(config.limit ?? 5);
+
+  const options = usesDays
+    ? WIDGET_DAY_OPTIONS
+    : WIDGET_LIMIT_OPTIONS;
+
+  async function handleChange(rawValue: string) {
+    const numericValue = Number(rawValue);
+
+    const nextConfig = normalizeWidgetConfig(
+      widgetKey,
+      usesDays
+        ? { days: numericValue }
+        : { limit: numericValue }
+    );
+
+    setStatus("saving");
+    setError(null);
+
+    try {
+      await onConfigChange(widgetKey, nextConfig);
+      setStatus("idle");
+    } catch (err) {
+      setStatus("error");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to save settings"
+      );
+    }
+  }
+
+  return (
+    <div className="absolute right-8 top-2 z-20">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-label={`Configure ${widgetKey}`}
+        className="flex h-5 w-5 items-center justify-center rounded-full text-xs text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700"
+      >
+        ⚙
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-7 w-40 rounded-lg border border-neutral-200 bg-white p-3 shadow-lg">
+          <label className="mb-1 block text-xs font-medium text-neutral-700">
+            {usesDays ? "Date range" : "Rows shown"}
+          </label>
+
+          <select
+            value={value}
+            disabled={status === "saving"}
+            onChange={(event) => {
+              void handleChange(event.target.value);
+            }}
+            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-xs disabled:opacity-50"
+          >
+            {options.map((option) => (
+              <option key={option} value={option}>
+                {usesDays
+                  ? `${option} days`
+                  : `${option} rows`}
+              </option>
+            ))}
+          </select>
+
+          {status === "saving" && (
+            <p className="mt-1 text-xs text-neutral-400">
+              Saving…
+            </p>
+          )}
+
+          {error && (
+            <p className="mt-1 text-xs text-red-500">
+              {error}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
