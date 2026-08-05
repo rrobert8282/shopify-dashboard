@@ -1,11 +1,9 @@
 import { ORDERS_COUNT_QUERY } from "@/lib/shopify/queries/orders-count";
 import { CUSTOMERS_COUNT_QUERY } from "@/lib/shopify/queries/customers-count";
-import { TOP_PRODUCTS_QUERY } from "@/lib/shopify/queries/top-products";
 import { buildRecentOrdersQuery } from "@/lib/shopify/queries/recent-orders";
 
 import { transformOrdersCount } from "@/lib/widgets/transforms/orders-count";
 import { transformCustomersCount } from "@/lib/widgets/transforms/customers-count";
-import { transformTopProducts } from "@/lib/widgets/transforms/top-products";
 import { transformRecentOrders } from "@/lib/widgets/transforms/recent-orders";
 
 import type { WidgetConfig } from "@/lib/widgets/config";
@@ -48,8 +46,6 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: "Top products",
     category: "list",
     defaultConfig: { limit: 5 },
-    query: TOP_PRODUCTS_QUERY,
-    transform: transformTopProducts,
   },
   {
     key: "recent_orders",

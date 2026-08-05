@@ -1,4 +1,5 @@
 import { loadRevenueWidget } from "@/lib/shopify/widget-loaders/revenue";
+import { loadTopProductsWidget } from "@/lib/shopify/widget-loaders/top-products";
 import type { WidgetConfig } from "@/lib/widgets/config";
 
 export type WidgetServerLoader = (
@@ -10,6 +11,7 @@ const WIDGET_SERVER_LOADERS: Record<
   WidgetServerLoader
 > = {
   revenue_30d: loadRevenueWidget,
+  top_products: loadTopProductsWidget,
 };
 
 export function getWidgetServerLoader(
