@@ -1272,9 +1272,14 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
         throw new Error(body.error ?? "Failed");
       }
 
-      await queryClient.invalidateQueries({
-        queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["widget", "top_products"],
+        }),
+      ]);
 
       setStatus("done");
       setTimeout(() => setStatus("idle"), 2000);
@@ -1300,9 +1305,14 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
         throw new Error(body.error ?? "Failed");
       }
 
-      await queryClient.invalidateQueries({
-        queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["widget", "top_products"],
+        }),
+      ]);
 
       setSelectedId("");
       setTitle("");

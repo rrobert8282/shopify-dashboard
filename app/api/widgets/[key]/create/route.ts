@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { shopifyGraphQL } from "@/lib/shopify/client";
 import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
+import { invalidateWidgetCache } from "@/lib/widgets/server-cache";
 import { isShopifyApiError } from "@/lib/shopify/errors";
 import { getActionDefinition } from "@/lib/widgets/actions";
 
@@ -47,6 +48,10 @@ export async function POST(
         { error: "Action widget is misconfigured (no execute or mutation path)" },
         { status: 500 }
       );
+    }
+
+    if (key === "create_customer") {
+      invalidateWidgetCache(["customers_count"]);
     }
 
     await prisma.demoActivityLog.create({

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { shopifyGraphQL } from "@/lib/shopify/client";
 import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { isShopifyApiError } from "@/lib/shopify/errors";
+import { invalidateWidgetCache } from "@/lib/widgets/server-cache";
 import { updateProductFull } from "@/lib/shopify/product-actions";
 import { DELETE_PRODUCT_MUTATION } from "@/lib/shopify/mutations/delete-product";
 
@@ -28,7 +29,13 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const gid = await updateProductFull(productId, variantId, inventoryItemId, { title, price, stock });
+    const gid = await updateProductFull(
+      productId,
+      variantId,
+      inventoryItemId,
+      { title, price, stock }
+    );
+    invalidateWidgetCache(["top_products"]);
     return NextResponse.json({ success: true, gid });
   } catch (error) {
     console.error("Update product failed:", error);
@@ -75,6 +82,8 @@ export async function DELETE(req: NextRequest) {
     if (raw.productDelete.userErrors.length > 0) {
       throw new Error(raw.productDelete.userErrors.map((e) => e.message).join(", "));
     }
+    
+    invalidateWidgetCache(["top_products"]);
 
     await prisma.demoActivityLog.deleteMany({ where: { shopifyGid: productId } });
 

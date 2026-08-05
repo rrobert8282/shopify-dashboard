@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { resetDemoData } from "@/lib/shopify/cleanup";
+import { clearWidgetCache } from "@/lib/widgets/server-cache";
 
 export async function POST() {
   const session = await auth();
@@ -9,5 +10,7 @@ export async function POST() {
   }
 
   const result = await resetDemoData();
+  clearWidgetCache();
   return NextResponse.json(result);
+
 }

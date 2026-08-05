@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getWidgetDefinition } from "@/lib/widgets/catalog";
 import { normalizeWidgetConfig } from "@/lib/widgets/config";
 import { shopifyGraphQL } from "@/lib/shopify/client";
+import { getOrSetWidgetCache } from "@/lib/widgets/server-cache";
 import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { MOCK_WIDGET_DATA } from "@/lib/widgets/mock-data";
 
@@ -25,8 +26,9 @@ export async function GET(
 
   const config = normalizeWidgetConfig(key, requestedConfig);
   const query = widget.buildQuery?.(config) ?? widget.query;
+  const transform = widget.transform;
 
-  if (!query || !widget.transform) {
+  if (!query || !transform) {
     const mock = MOCK_WIDGET_DATA[key];
 
     if (!mock) {
@@ -40,8 +42,14 @@ export async function GET(
   }
 
   try {
-    const raw = await shopifyGraphQL(query);
-    const data = widget.transform(raw, config);
+    const data = await getOrSetWidgetCache(
+      key,
+      config,
+      async () => {
+        const raw = await shopifyGraphQL(query);
+        return transform(raw, config);
+      }
+    );
 
     return NextResponse.json(data);
   } catch (error) {
