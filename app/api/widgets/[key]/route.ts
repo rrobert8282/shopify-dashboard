@@ -4,6 +4,7 @@ import { normalizeWidgetConfig } from "@/lib/widgets/config";
 import { shopifyGraphQL } from "@/lib/shopify/client";
 import { getOrSetWidgetCache } from "@/lib/widgets/server-cache";
 import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
+import { getWidgetServerLoader } from "@/lib/shopify/widget-loaders";
 import { MOCK_WIDGET_DATA } from "@/lib/widgets/mock-data";
 
 export async function GET(
@@ -25,10 +26,11 @@ export async function GET(
   );
 
   const config = normalizeWidgetConfig(key, requestedConfig);
+  const serverLoader = getWidgetServerLoader(key);
   const query = widget.buildQuery?.(config) ?? widget.query;
   const transform = widget.transform;
 
-  if (!query || !transform) {
+  if (!serverLoader && (!query || !transform)) {
     const mock = MOCK_WIDGET_DATA[key];
 
     if (!mock) {
@@ -46,6 +48,14 @@ export async function GET(
       key,
       config,
       async () => {
+        if (serverLoader) {
+          return serverLoader(config);
+        }
+
+        if (!query || !transform) {
+          throw new Error("Widget data source is misconfigured");
+        }
+
         const raw = await shopifyGraphQL(query);
         return transform(raw, config);
       }
