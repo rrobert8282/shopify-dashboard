@@ -6,6 +6,7 @@ import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { invalidateWidgetCache } from "@/lib/widgets/server-cache";
 import { isShopifyApiError } from "@/lib/shopify/errors";
 import { getActionDefinition } from "@/lib/widgets/actions";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function POST(
   req: NextRequest,
@@ -15,6 +16,15 @@ export async function POST(
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const allowed = await checkRateLimit(session.user.id, "action");
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "Too many actions — please wait a moment and try again." },
+      { status: 429 }
+    );
+  }
+
 
   const { key } = await params;
   const action = getActionDefinition(key);

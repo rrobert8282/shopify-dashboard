@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 
+
+
 export default function SignupPage() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -11,6 +13,18 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  if (process.env.NEXT_PUBLIC_DISABLE_SIGNUP === "true") {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
+        <h1 className="mb-4 text-lg font-medium text-neutral-900">Sign up</h1>
+        <p className="text-sm text-neutral-500">
+          This is a demo deployment — sign up is disabled. Use the demo login on the{" "}
+          <a href="/login" className="underline">login page</a>.
+        </p>
+      </main>
+    );
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

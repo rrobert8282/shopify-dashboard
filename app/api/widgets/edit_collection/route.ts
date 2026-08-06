@@ -6,6 +6,8 @@ import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { isShopifyApiError } from "@/lib/shopify/errors";
 import { UPDATE_COLLECTION_MUTATION } from "@/lib/shopify/mutations/update-collection";
 import { DELETE_COLLECTION_MUTATION } from "@/lib/shopify/mutations/delete-collection";
+import { checkRateLimit } from "@/lib/rate-limit";
+
 
 interface UpdateCollectionResponse {
   collectionUpdate: {
@@ -26,6 +28,17 @@ export async function PATCH(req: NextRequest) {
 
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const allowed = await checkRateLimit(session.user.id, "action");
+  if (!allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Too many actions — please wait a moment and try again.",
+      },
+      { status: 429 }
+    );
   }
 
   const { collectionId, title } = await req.json().catch(() => ({}));
@@ -100,6 +113,14 @@ export async function DELETE(req: NextRequest) {
 
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const allowed = await checkRateLimit(session.user.id, "action");
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "Too many actions — please wait a moment and try again." },
+      { status: 429 }
+    );
   }
 
   const { collectionId } = await req.json().catch(() => ({}));

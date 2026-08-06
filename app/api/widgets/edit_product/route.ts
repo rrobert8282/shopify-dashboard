@@ -7,6 +7,7 @@ import { isShopifyApiError } from "@/lib/shopify/errors";
 import { invalidateWidgetCache } from "@/lib/widgets/server-cache";
 import { updateProductFull } from "@/lib/shopify/product-actions";
 import { DELETE_PRODUCT_MUTATION } from "@/lib/shopify/mutations/delete-product";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 interface DeleteProductResponse {
   productDelete: {
@@ -19,6 +20,14 @@ export async function PATCH(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const allowed = await checkRateLimit(session.user.id, "action");
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "Too many actions — please wait a moment and try again." },
+      { status: 429 }
+    );
   }
 
   const body = await req.json().catch(() => ({}));
@@ -70,6 +79,14 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const allowed = await checkRateLimit(session.user.id, "action");
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "Too many actions — please wait a moment and try again." },
+      { status: 429 }
+    );
+  }
+
   const { productId } = await req.json().catch(() => ({}));
   if (!productId) {
     return NextResponse.json({ error: "Missing productId" }, { status: 400 });
@@ -82,7 +99,7 @@ export async function DELETE(req: NextRequest) {
     if (raw.productDelete.userErrors.length > 0) {
       throw new Error(raw.productDelete.userErrors.map((e) => e.message).join(", "));
     }
-    
+
     invalidateWidgetCache(["top_products"]);
 
     await prisma.demoActivityLog.deleteMany({ where: { shopifyGid: productId } });

@@ -88,3 +88,12 @@ model DemoActivityLog {
   shopifyGid  String
   createdAt   DateTime @default(now())
 }
+
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
