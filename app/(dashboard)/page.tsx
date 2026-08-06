@@ -284,7 +284,11 @@ function DashboardHeader({
         </div>
         <div>
           <p className="text-sm font-medium text-neutral-900">{userName}</p>
-          <p className="text-xs text-neutral-500">Store: demo-shop.myshopify.com</p>
+          <p className="text-xs text-neutral-500">
+            Store:{" "}
+            {process.env.NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN ??
+              "Shopify demo store"}
+          </p>
         </div>
       </div>
       <div className="flex items-center gap-2">

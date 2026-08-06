@@ -1,3 +1,4 @@
+import { getShopifyAccessToken } from "@/lib/shopify/access-token";
 import {
   ShopifyUnknownError,
   classifyShopifyFailure,
@@ -22,37 +23,40 @@ interface ShopifyGraphQLResponse<T> {
 
 function getShopifyConfig() {
   const storeDomain = process.env.SHOPIFY_STORE_DOMAIN;
-  const adminToken = process.env.SHOPIFY_ADMIN_TOKEN;
-  const apiVersion = process.env.SHOPIFY_API_VERSION ?? "2026-07";
+  const apiVersion =
+    process.env.SHOPIFY_API_VERSION ?? "2026-07";
 
-  if (!storeDomain || !adminToken) {
+  if (!storeDomain) {
     throw new ShopifyUnknownError(
-      "Missing SHOPIFY_STORE_DOMAIN or SHOPIFY_ADMIN_TOKEN env vars"
+      "Missing SHOPIFY_STORE_DOMAIN env var"
     );
   }
 
   return {
     storeDomain,
-    adminToken,
     apiVersion,
   };
 }
 
 function describeCause(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
+  return cause instanceof Error
+    ? cause.message
+    : String(cause);
 }
 
 /**
  * Server-only. Never import this from a client component.
- * Wraps calls to the Shopify Admin GraphQL API using a single
- * Custom App token (fixed data source — see architecture spec).
+ * Retrieves and caches a short-lived Shopify access token using
+ * the fixed demo store's client credentials.
  */
 export async function shopifyGraphQL<T>(
   query: string,
   variables?: Record<string, unknown>
 ): Promise<T> {
-  const { storeDomain, adminToken, apiVersion } =
+  const { storeDomain, apiVersion } =
     getShopifyConfig();
+
+  const adminToken = await getShopifyAccessToken();
 
   let response: Response;
 
@@ -75,7 +79,8 @@ export async function shopifyGraphQL<T>(
   let json: ShopifyGraphQLResponse<T>;
 
   try {
-    json = (await response.json()) as ShopifyGraphQLResponse<T>;
+    json =
+      (await response.json()) as ShopifyGraphQLResponse<T>;
   } catch (cause) {
     if (!response.ok) {
       throw classifyShopifyFailure({

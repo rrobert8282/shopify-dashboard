@@ -6,6 +6,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { getShopifyAccessToken } from "@/lib/shopify/access-token";
 import { shopifyGraphQL } from "./client";
 import {
   ShopifyAuthenticationError,
@@ -13,6 +14,14 @@ import {
   ShopifyRateLimitError,
   ShopifyUnknownError,
 } from "./errors";
+
+vi.mock("@/lib/shopify/access-token", () => ({
+  getShopifyAccessToken: vi.fn(),
+}));
+
+const mockedGetShopifyAccessToken = vi.mocked(
+  getShopifyAccessToken
+);
 
 const mockedFetch = vi.fn<typeof fetch>();
 
@@ -29,12 +38,15 @@ function mockResponse(body: unknown, status = 200) {
 
 beforeEach(() => {
   mockedFetch.mockReset();
+  mockedGetShopifyAccessToken.mockReset();
+  mockedGetShopifyAccessToken.mockResolvedValue(
+    "test-token"
+  );
   vi.stubGlobal("fetch", mockedFetch);
   vi.stubEnv(
     "SHOPIFY_STORE_DOMAIN",
     "test-store.myshopify.com"
   );
-  vi.stubEnv("SHOPIFY_ADMIN_TOKEN", "test-token");
   vi.stubEnv("SHOPIFY_API_VERSION", "2026-07");
 });
 
@@ -64,6 +76,10 @@ describe("shopifyGraphQL", () => {
         name: "Test store",
       },
     });
+
+    expect(
+      mockedGetShopifyAccessToken
+    ).toHaveBeenCalledTimes(1);
 
     expect(mockedFetch).toHaveBeenCalledWith(
       "https://test-store.myshopify.com/admin/api/2026-07/graphql.json",
@@ -170,11 +186,31 @@ describe("shopifyGraphQL", () => {
   });
 
   it("throws ShopifyUnknownError when required configuration is missing", async () => {
-    vi.stubEnv("SHOPIFY_ADMIN_TOKEN", "");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "");
 
     await expect(
       shopifyGraphQL("query Test { shop { name } }")
     ).rejects.toBeInstanceOf(ShopifyUnknownError);
+
+    expect(
+      mockedGetShopifyAccessToken
+    ).not.toHaveBeenCalled();
+
+    expect(mockedFetch).not.toHaveBeenCalled();
+  });
+
+  it("propagates token acquisition failures without calling GraphQL", async () => {
+    mockedGetShopifyAccessToken.mockRejectedValue(
+      new ShopifyAuthenticationError(
+        "Invalid client credentials"
+      )
+    );
+
+    await expect(
+      shopifyGraphQL("query Test { shop { name } }")
+    ).rejects.toBeInstanceOf(
+      ShopifyAuthenticationError
+    );
 
     expect(mockedFetch).not.toHaveBeenCalled();
   });

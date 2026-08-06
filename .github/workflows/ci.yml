@@ -14,7 +14,8 @@ jobs:
       NEXTAUTH_SECRET: "ci-placeholder-secret"
       NEXTAUTH_URL: "http://localhost:3000"
       SHOPIFY_STORE_DOMAIN: "ci-placeholder.myshopify.com"
-      SHOPIFY_ADMIN_TOKEN: "shpat_ci_placeholder"
+      SHOPIFY_CLIENT_ID: "ci_placeholder"
+      SHOPIFY_CLIENT_SECRET: "ci_placeholder"
       SHOPIFY_API_VERSION: "2026-07"
     steps:
       - uses: actions/checkout@v4
