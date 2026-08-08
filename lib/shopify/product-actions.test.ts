@@ -196,23 +196,37 @@ describe("createProductFull", () => {
       [ACTIVATE_INVENTORY_MUTATION]: {
         inventoryActivate: {
           inventoryLevel: null,
-          userErrors: [{ field: [], message: "Not allowed to set available quantity when the item is already active at the location." }],
+          userErrors: [
+            {
+              field: [],
+              message:
+                "Not allowed to set available quantity when the item is already active at the location.",
+            },
+          ],
         },
       },
     });
-    await expect(createProductFull({ title: "x", price: "1", stock: "1" })).rejects.toThrow("already active");
-  });
-    it("rejects negative stock before creating anything in Shopify", async () => {
-      await expect(
-        createProductFull({
-          title: "Invalid product",
-          price: "19.99",
-          stock: "-1",
-        })
-      ).rejects.toBeInstanceOf(ActionValidationError);
 
-      expect(mockedShopifyGraphQL).not.toHaveBeenCalled();
-    });
+    await expect(
+      createProductFull({
+        title: "x",
+        price: "1",
+        stock: "1",
+      })
+    ).rejects.toThrow("already active");
+  });
+
+  it("rejects negative stock before creating anything in Shopify", async () => {
+    await expect(
+      createProductFull({
+        title: "Invalid product",
+        price: "19.99",
+        stock: "-1",
+      })
+    ).rejects.toBeInstanceOf(ActionValidationError);
+
+    expect(mockedShopifyGraphQL).not.toHaveBeenCalled();
+  });
 });
 
 describe("updateProductFull", () => {
