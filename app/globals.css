@@ -43,3 +43,15 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+html[data-theme="dark"] select {
+  background-color: #171717;
+  border-color: #404040;
+  color: #f5f5f5;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] select option {
+  background-color: #171717;
+  color: #f5f5f5;
+}
