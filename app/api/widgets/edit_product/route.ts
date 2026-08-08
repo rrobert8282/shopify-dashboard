@@ -8,6 +8,7 @@ import { invalidateWidgetCache } from "@/lib/widgets/server-cache";
 import { updateProductFull } from "@/lib/shopify/product-actions";
 import { DELETE_PRODUCT_MUTATION } from "@/lib/shopify/mutations/delete-product";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { ActionValidationError } from "@/lib/widgets/action-errors";
 
 interface DeleteProductResponse {
   productDelete: {
@@ -47,7 +48,29 @@ export async function PATCH(req: NextRequest) {
     invalidateWidgetCache(["top_products"]);
     return NextResponse.json({ success: true, gid });
   } catch (error) {
+    if (error instanceof ActionValidationError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: "ACTION_VALIDATION",
+          retryable: false,
+        },
+        { status: 400 }
+      );
+    }
+
     console.error("Update product failed:", error);
+
+    if (isShopifyApiError(error)) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: "ACTION_VALIDATION",
+          retryable: false,
+        },
+        { status: 400 }
+      );
+    }
 
     if (isShopifyApiError(error)) {
       const mapped = mapShopifyErrorToResponse(error);

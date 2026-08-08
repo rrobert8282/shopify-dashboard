@@ -8,6 +8,7 @@ import { SET_INVENTORY_MUTATION } from "@/lib/shopify/mutations/set-inventory";
 import { GET_INVENTORY_QUANTITY_QUERY } from "@/lib/shopify/queries/get-inventory-quantity";
 import { PRIMARY_LOCATION_QUERY } from "@/lib/shopify/queries/get-primary-location";
 import { publishToOnlineStore } from "@/lib/shopify/publish";
+import { ActionValidationError } from "@/lib/widgets/action-errors";
 
 
 
@@ -74,6 +75,18 @@ function assertNoErrors(errors: { message: string }[], context: string) {
   }
 }
 
+function parseStock(stock: string): number {
+  const quantity = Number(stock);
+
+  if (!Number.isInteger(quantity) || quantity < 0) {
+    throw new ActionValidationError(
+      "Stock must be a non-negative whole number"
+    );
+  }
+
+  return quantity;
+}
+
 let cachedLocationId: string | null = null;
 
 async function getPrimaryLocationId(): Promise<string> {
@@ -103,10 +116,19 @@ export interface ProductInput {
 }
 
 /** Create a product, then set its default variant's price and stock. */
-export async function createProductFull(input: ProductInput): Promise<string> {
-  const createRaw = await shopifyGraphQL<ProductCreateResponse>(CREATE_PRODUCT_MUTATION, {
-    input: { title: input.title },
-  });
+export async function createProductFull(
+  input: ProductInput
+): Promise<string> {
+  const stock = parseStock(input.stock);
+
+  const createRaw =
+    await shopifyGraphQL<ProductCreateResponse>(
+      CREATE_PRODUCT_MUTATION,
+      {
+        input: { title: input.title },
+      }
+    );
+
   assertNoErrors(createRaw.productCreate.userErrors, "Create product");
   const product = createRaw.productCreate.product;
   if (!product) throw new Error("Shopify returned no product");
@@ -123,7 +145,7 @@ export async function createProductFull(input: ProductInput): Promise<string> {
   const activateRaw = await shopifyGraphQL<ActivateInventoryResponse>(ACTIVATE_INVENTORY_MUTATION, {
     inventoryItemId: variant.inventoryItem.id,
     locationId,
-    available: Number(input.stock),
+    available: stock,
     idempotencyKey: crypto.randomUUID(),
   });
   assertNoErrors(activateRaw.inventoryActivate.userErrors, "Set stock");
@@ -140,9 +162,15 @@ export async function updateProductFull(
   inventoryItemId: string,
   input: ProductInput
 ): Promise<string> {
-  const updateRaw = await shopifyGraphQL<ProductUpdateResponse>(UPDATE_PRODUCT_MUTATION, {
-    input: { id: productId, title: input.title },
-  });
+  const stock = parseStock(input.stock);
+
+  const updateRaw =
+    await shopifyGraphQL<ProductUpdateResponse>(
+      UPDATE_PRODUCT_MUTATION,
+      {
+        input: { id: productId, title: input.title },
+      }
+    );
   assertNoErrors(updateRaw.productUpdate.userErrors, "Update product");
 
   await setPrice(productId, variantId, input.price);
@@ -156,7 +184,7 @@ export async function updateProductFull(
     input: {
       reason: "correction",
       name: "available",
-      quantities: [{ inventoryItemId, locationId, quantity: Number(input.stock), changeFromQuantity }],
+      quantities: [{ inventoryItemId, locationId, quantity: stock, changeFromQuantity }],
     },
     idempotencyKey: crypto.randomUUID(),
   });

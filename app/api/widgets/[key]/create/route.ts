@@ -7,6 +7,7 @@ import { invalidateWidgetCache } from "@/lib/widgets/server-cache";
 import { isShopifyApiError } from "@/lib/shopify/errors";
 import { getActionDefinition } from "@/lib/widgets/actions";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { ActionValidationError } from "@/lib/widgets/action-errors";
 
 export async function POST(
   req: NextRequest,
@@ -70,6 +71,17 @@ export async function POST(
 
     return NextResponse.json({ success: true, gid });
   } catch (error) {
+    if (error instanceof ActionValidationError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: "ACTION_VALIDATION",
+          retryable: false,
+        },
+        { status: 400 }
+      );
+    }
+
     console.error(`Action "${key}" failed:`, error);
 
     if (isShopifyApiError(error)) {

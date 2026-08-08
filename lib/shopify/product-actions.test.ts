@@ -11,6 +11,8 @@ import { GET_INVENTORY_QUANTITY_QUERY } from "@/lib/shopify/queries/get-inventor
 import { PRIMARY_LOCATION_QUERY } from "@/lib/shopify/queries/get-primary-location";
 import { GET_PUBLICATIONS_QUERY } from "@/lib/shopify/queries/get-online-store-publication";
 import { PUBLISH_TO_ONLINE_STORE_MUTATION } from "@/lib/shopify/mutations/publish-to-online-store";
+import { ActionValidationError } from "@/lib/widgets/action-errors";
+
 
 vi.mock("@/lib/shopify/client", () => ({
   shopifyGraphQL: vi.fn(),
@@ -200,6 +202,17 @@ describe("createProductFull", () => {
     });
     await expect(createProductFull({ title: "x", price: "1", stock: "1" })).rejects.toThrow("already active");
   });
+    it("rejects negative stock before creating anything in Shopify", async () => {
+      await expect(
+        createProductFull({
+          title: "Invalid product",
+          price: "19.99",
+          stock: "-1",
+        })
+      ).rejects.toBeInstanceOf(ActionValidationError);
+
+      expect(mockedShopifyGraphQL).not.toHaveBeenCalled();
+    });
 });
 
 describe("updateProductFull", () => {
@@ -297,5 +310,21 @@ describe("updateProductFull", () => {
     ).idempotencyKey;
 
     expect(firstKey).not.toBe(secondKey);
+  });
+  it("rejects negative stock before updating anything in Shopify", async () => {
+    await expect(
+      updateProductFull(
+        PRODUCT_ID,
+        VARIANT_ID,
+        INVENTORY_ITEM_ID,
+        {
+          title: "Invalid update",
+          price: "19.99",
+          stock: "-1",
+        }
+      )
+    ).rejects.toBeInstanceOf(ActionValidationError);
+
+    expect(mockedShopifyGraphQL).not.toHaveBeenCalled();
   });
 });
