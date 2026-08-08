@@ -1,5 +1,5 @@
 import { createProductFull } from "@/lib/shopify/product-actions";
-import { CREATE_COLLECTION_MUTATION } from "@/lib/shopify/mutations/create-collection";
+import { createCollectionFull } from "@/lib/shopify/collection-actions";
 import { CREATE_ORDER_MUTATION } from "@/lib/shopify/mutations/create-order";
 import { CREATE_CUSTOMER_MUTATION } from "@/lib/shopify/mutations/create-customer";
 
@@ -40,30 +40,17 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     key: "create_collection",
     logAction: "collection_create",
     fields: [
-      { name: "title", label: "Collection title", type: "text", required: true },
+      {
+        name: "title",
+        label: "Collection title",
+        type: "text",
+        required: true,
+      },
     ],
-    mutation: CREATE_COLLECTION_MUTATION,
-    buildVariables: (input) => ({ input: { title: input.title } }),
-    extractGid: (raw) => {
-      const data = raw as {
-        collectionCreate: {
-          collection: { id: string } | null;
-          userErrors: { field: string[]; message: string }[];
-        };
-      };
-
-      if (data.collectionCreate.userErrors.length > 0) {
-        throw new Error(
-          data.collectionCreate.userErrors.map((error) => error.message).join(", ")
-        );
-      }
-
-      if (!data.collectionCreate.collection) {
-        throw new Error("Shopify returned no collection");
-      }
-
-      return data.collectionCreate.collection.id;
-    },
+    execute: (input) =>
+      createCollectionFull({
+        title: input.title,
+      }),
   },
 
   create_customer: {

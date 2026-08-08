@@ -9,6 +9,8 @@ import { ACTIVATE_INVENTORY_MUTATION } from "@/lib/shopify/mutations/activate-in
 import { SET_INVENTORY_MUTATION } from "@/lib/shopify/mutations/set-inventory";
 import { GET_INVENTORY_QUANTITY_QUERY } from "@/lib/shopify/queries/get-inventory-quantity";
 import { PRIMARY_LOCATION_QUERY } from "@/lib/shopify/queries/get-primary-location";
+import { GET_PUBLICATIONS_QUERY } from "@/lib/shopify/queries/get-online-store-publication";
+import { PUBLISH_TO_ONLINE_STORE_MUTATION } from "@/lib/shopify/mutations/publish-to-online-store";
 
 vi.mock("@/lib/shopify/client", () => ({
   shopifyGraphQL: vi.fn(),
@@ -69,6 +71,24 @@ function baseResponses(overrides: Record<string, unknown> = {}) {
     },
     [SET_INVENTORY_MUTATION]: {
       inventorySetQuantities: { userErrors: [] },
+    },
+    [GET_PUBLICATIONS_QUERY]: {
+      publications: {
+        edges: [
+          {
+            node: {
+              id: "gid://shopify/Publication/1",
+              name: "Online Store",
+            },
+          },
+        ],
+      },
+    },
+
+    [PUBLISH_TO_ONLINE_STORE_MUTATION]: {
+      publishablePublish: {
+        userErrors: [],
+      },
     },
     ...overrides,
   };

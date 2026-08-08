@@ -7,6 +7,9 @@ import { ACTIVATE_INVENTORY_MUTATION } from "@/lib/shopify/mutations/activate-in
 import { SET_INVENTORY_MUTATION } from "@/lib/shopify/mutations/set-inventory";
 import { GET_INVENTORY_QUANTITY_QUERY } from "@/lib/shopify/queries/get-inventory-quantity";
 import { PRIMARY_LOCATION_QUERY } from "@/lib/shopify/queries/get-primary-location";
+import { publishToOnlineStore } from "@/lib/shopify/publish";
+
+
 
 interface ProductCreateResponse {
   productCreate: {
@@ -82,6 +85,8 @@ async function getPrimaryLocationId(): Promise<string> {
   return locationId;
 }
 
+
+
 async function getCurrentQuantity(inventoryItemId: string, locationId: string): Promise<number> {
   const raw = await shopifyGraphQL<InventoryQuantityResponse>(GET_INVENTORY_QUANTITY_QUERY, {
     id: inventoryItemId,
@@ -122,6 +127,8 @@ export async function createProductFull(input: ProductInput): Promise<string> {
     idempotencyKey: crypto.randomUUID(),
   });
   assertNoErrors(activateRaw.inventoryActivate.userErrors, "Set stock");
+
+  await publishToOnlineStore(product.id);
 
   return product.id;
 }
