@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { prisma } from "@/server/db";
-import { shopifyGraphQL } from "@/server/shopify/client";
 import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
 import { invalidateWidgetCache } from "@/server/widgets/cache";
 import { isShopifyApiError } from "@/server/shopify/errors";
-import { getActionDefinition } from "@/server/widgets/actions";
+import { getAction } from "@/server/widgets/actions";
 import { checkRateLimit } from "@/server/rate-limit";
 import { ActionValidationError } from "@/server/action-errors";
 
@@ -28,7 +27,7 @@ export async function POST(
 
 
   const { key } = await params;
-  const action = getActionDefinition(key);
+  const action = getAction(key);
   if (!action) {
     return NextResponse.json(
       { error: "Unknown or not-yet-implemented action widget" },
@@ -47,19 +46,7 @@ export async function POST(
   }
 
   try {
-    let gid: string;
-
-    if (action.execute) {
-      gid = await action.execute(input);
-    } else if (action.mutation && action.buildVariables && action.extractGid) {
-      const raw = await shopifyGraphQL(action.mutation, action.buildVariables(input));
-      gid = action.extractGid(raw);
-    } else {
-      return NextResponse.json(
-        { error: "Action widget is misconfigured (no execute or mutation path)" },
-        { status: 500 }
-      );
-    }
+    const gid = await action.run(input);
 
     if (key === "create_customer") {
       invalidateWidgetCache(["customers_count"]);

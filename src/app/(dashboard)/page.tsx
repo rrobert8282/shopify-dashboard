@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { WIDGET_CATALOG, getWidgetDefinition } from "@/shared/widgets/catalog";
-import { ACTION_REGISTRY, getActionDefinition } from "@/server/widgets/actions";
+import { getActionFields } from "@/shared/widgets/action-fields";
 import { useTheme } from "@/client/hooks/useTheme";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -409,10 +409,6 @@ function ResetDemoDataButton() {
   );
 }
 
-// Edit widgets use dropdowns and prefilled forms instead of the
-// generic ACTION_REGISTRY fields-form pattern.
-const SPECIAL_ACTION_KEYS = ["edit_product", "edit_collection"];
-
 function WidgetPicker({
   selectedKeys,
   onAddWidget,
@@ -422,11 +418,7 @@ function WidgetPicker({
 }) {
   const [open, setOpen] = useState(false);
 
-  const available = WIDGET_CATALOG.filter(
-    (w) =>
-      !selectedKeys.includes(w.key) &&
-      (w.category !== "action" || w.key in ACTION_REGISTRY || SPECIAL_ACTION_KEYS.includes(w.key))
-  );
+  const available = WIDGET_CATALOG.filter((widget) => !selectedKeys.includes(widget.key));
 
   return (
     <div className="relative">
@@ -998,12 +990,12 @@ function WidgetSettingsButton({
 
 function ActionCard({ title, widgetKey, onRemove }: { title: string; widgetKey: string; onRemove: () => void }) {
   const queryClient = useQueryClient();
-  const action = getActionDefinition(widgetKey);
+  const fields = getActionFields(widgetKey);
   const [values, setValues] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
 
-  if (!action) return null;
+  if (!fields) return null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -1057,7 +1049,7 @@ function ActionCard({ title, widgetKey, onRemove }: { title: string; widgetKey: 
       <RemoveButton onRemove={onRemove} />
       <p className="mb-3 text-sm font-medium text-neutral-900">{title}</p>
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        {action.fields.map((field) => (
+        {fields.map((field) => (
           <input
             key={field.name}
             type={field.type}

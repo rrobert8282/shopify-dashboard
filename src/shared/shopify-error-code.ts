@@ -1,0 +1,5 @@
+export type ShopifyErrorCode =
+  | "SHOPIFY_RATE_LIMITED"
+  | "SHOPIFY_AUTHENTICATION"
+  | "SHOPIFY_NETWORK"
+  | "SHOPIFY_UNKNOWN";

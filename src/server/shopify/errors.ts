@@ -1,8 +1,4 @@
-export type ShopifyErrorCode =
-  | "SHOPIFY_RATE_LIMITED"
-  | "SHOPIFY_AUTHENTICATION"
-  | "SHOPIFY_NETWORK"
-  | "SHOPIFY_UNKNOWN";
+import type { ShopifyErrorCode } from "@/shared/shopify-error-code";
 
 export interface ShopifyGraphQLError {
   message: string;

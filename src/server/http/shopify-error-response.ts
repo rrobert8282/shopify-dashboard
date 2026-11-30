@@ -4,8 +4,8 @@ import {
   ShopifyRateLimitError,
   ShopifyUnknownError,
   isShopifyApiError,
-  type ShopifyErrorCode,
 } from "@/server/shopify/errors";
+import type { ShopifyErrorCode } from "@/shared/shopify-error-code";
 
 export interface ShopifyErrorResponseBody {
   error: string;

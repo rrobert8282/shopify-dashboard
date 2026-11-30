@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { ShopifyErrorCode } from "@/server/shopify/errors";
+import type { ShopifyErrorCode } from "@/shared/shopify-error-code";
 import type { WidgetData } from "@/shared/widgets/data";
 import {
   normalizeWidgetConfig,

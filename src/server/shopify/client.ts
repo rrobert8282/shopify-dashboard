@@ -1,3 +1,4 @@
+import "server-only";
 import { getShopifyAccessToken } from "@/server/shopify/access-token";
 import {
   ShopifyUnknownError,
@@ -45,7 +46,6 @@ function describeCause(cause: unknown): string {
 }
 
 /**
- * Server-only. Never import this from a client component.
  * Retrieves and caches a short-lived Shopify access token using
  * the fixed demo store's client credentials.
  */

@@ -7,6 +7,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "server-only": `${import.meta.dirname}/node_modules/server-only/empty.js`,
       "@": `${import.meta.dirname}/src`,
     },
   },
