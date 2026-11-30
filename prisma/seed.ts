@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { WIDGET_CATALOG } from "../lib/widgets/catalog";
+import { WIDGET_CATALOG } from "../src/shared/widgets/catalog";
 
 const prisma = new PrismaClient();
 
