@@ -9,7 +9,6 @@ import { useTheme } from "@/client/hooks/useTheme";
 import { CSS } from "@dnd-kit/utilities";
 
 import { queryKeys } from "@/client/api/query-keys";
-import type { ApiError } from "@/client/api/request";
 import { useDashboard } from "@/client/hooks/useDashboard";
 import {
   useShopifyCollectionProducts,
@@ -17,7 +16,9 @@ import {
   useShopifyCustomers,
   useShopifyProducts,
 } from "@/client/hooks/useShopifyLists";
-import { useWidgetData } from "@/client/hooks/useWidgetData";
+import { ListCard } from "@/client/components/widgets/ListCard";
+import { MetricCard } from "@/client/components/widgets/MetricCard";
+import { RemoveButton } from "@/client/components/widgets/RemoveButton";
 import type { CollectionProduct } from "@/shared/shopify-options";
 import type { WidgetConfigMap } from "@/shared/widgets/layout";
 
@@ -39,13 +40,7 @@ import {
 
 
 
-import {
-  isConfigurableWidgetKey,
-  normalizeWidgetConfig,
-  WIDGET_DAY_OPTIONS,
-  WIDGET_LIMIT_OPTIONS,
-  type WidgetConfig,
-} from "@/shared/widgets/config";
+import { normalizeWidgetConfig, type WidgetConfig } from "@/shared/widgets/config";
 
 type WidgetConfigChangeHandler = (widgetKey: string, config: WidgetConfig) => Promise<void>;
 
@@ -362,7 +357,7 @@ function WidgetGrid({
                         key,
                         configs[key]
                       )}
-                      onConfigChange={onConfigChange}
+                      onConfigure={(config) => onConfigChange(key, config)}
                       onRemove={() => onRemoveWidget(key)}
                     />
                   </SortableCard>
@@ -410,7 +405,7 @@ function WidgetGrid({
                               key,
                               configs[key]
                             )}
-                            onConfigChange={onConfigChange}
+                            onConfigure={(config) => onConfigChange(key, config)}
                             onRemove={() =>
                               onRemoveWidget(key)
                             }
@@ -527,276 +522,6 @@ function SortableCard({ id, children }: { id: string; children: React.ReactNode 
         ⠿
       </button>
       {children}
-    </div>
-  );
-}
-
-function WidgetLoadError({
-  error,
-  onRetry,
-  isRetrying,
-}: {
-  error: ApiError;
-  onRetry: () => void;
-  isRetrying: boolean;
-}) {
-  return (
-    <div className="mt-2">
-      <p className="text-xs text-red-500">{error.message}</p>
-
-      {error.retryable && (
-        <button
-          type="button"
-          onClick={onRetry}
-          disabled={isRetrying}
-          className="mt-2 rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-        >
-          {isRetrying ? "Retrying…" : "Try again"}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function MetricCard({
-  title,
-  widgetKey,
-  config,
-  onConfigChange,
-  onRemove,
-}: {
-  title: string;
-  widgetKey: string;
-  config: WidgetConfig;
-  onConfigChange: WidgetConfigChangeHandler;
-  onRemove: () => void;
-}) {
-  const {
-    data,
-    isLoading,
-    isError,
-    error,
-    refetch,
-    isFetching,
-  } = useWidgetData(widgetKey, config);
-
-  const value = isLoading
-    ? "…"
-    : isError
-      ? "—"
-      : data?.type === "metric"
-        ? data.value
-        : "—";
-
-  const displayTitle =
-    widgetKey === "revenue_30d"
-      ? `${title} (${config.days ?? 30}d)`
-      : title;
-
-  return (
-    <div className="group relative rounded-lg bg-neutral-50 p-4">
-      <RemoveButton onRemove={onRemove} />
-
-      <WidgetSettingsButton
-        widgetKey={widgetKey}
-        config={config}
-        onConfigChange={onConfigChange}
-      />
-
-      <p className="mb-1 text-xs text-neutral-500">
-        {displayTitle}
-      </p>
-
-      <p className="text-2xl font-medium text-neutral-900">
-        {value}
-      </p>
-
-      {isError && error && (
-        <WidgetLoadError
-          error={error}
-          onRetry={() => void refetch()}
-          isRetrying={isFetching}
-        />
-      )}
-    </div>
-  );
-}
-
-function ListCard({
-  title,
-  widgetKey,
-  config,
-  onConfigChange,
-  onRemove,
-}: {
-  title: string;
-  widgetKey: string;
-  config: WidgetConfig;
-  onConfigChange: WidgetConfigChangeHandler;
-  onRemove: () => void;
-}) {
-  const {
-    data,
-    isLoading,
-    isError,
-    error,
-    refetch,
-    isFetching,
-  } = useWidgetData(widgetKey, config);
-
-  const rows = data?.type === "list" ? data.rows : [];
-
-  return (
-    <div className="group relative rounded-xl border border-neutral-200 p-4">
-      <RemoveButton onRemove={onRemove} />
-
-      <WidgetSettingsButton
-        widgetKey={widgetKey}
-        config={config}
-        onConfigChange={onConfigChange}
-      />
-
-      <p className="mb-3 text-sm font-medium text-neutral-900">
-        {title}
-      </p>
-
-      {isLoading ? (
-        <p className="text-sm text-neutral-400">Loading…</p>
-      ) : isError && error ? (
-        <WidgetLoadError
-          error={error}
-          onRetry={() => void refetch()}
-          isRetrying={isFetching}
-        />
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-neutral-400">No data.</p>
-      ) : (
-        <table className="w-full text-sm">
-          <tbody>
-            {rows.map((row, index) => (
-              <tr
-                key={row.label}
-                className={
-                  index > 0 ? "border-t border-neutral-100" : ""
-                }
-              >
-                <td className="py-1.5 text-neutral-500">
-                  {row.label}
-                </td>
-
-                <td className="py-1.5 text-right text-neutral-900">
-                  {row.value}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-function WidgetSettingsButton({
-  widgetKey,
-  config,
-  onConfigChange,
-}: {
-  widgetKey: string;
-  config: WidgetConfig;
-  onConfigChange: WidgetConfigChangeHandler;
-}) {
-  const [open, setOpen] = useState(false);
-  const [status, setStatus] =
-    useState<"idle" | "saving" | "error">("idle");
-  const [error, setError] = useState<string | null>(null);
-
-  if (!isConfigurableWidgetKey(widgetKey)) {
-    return null;
-  }
-
-  const usesDays = widgetKey === "revenue_30d";
-
-  const value = usesDays
-    ? String(config.days ?? 30)
-    : String(config.limit ?? 5);
-
-  const options = usesDays
-    ? WIDGET_DAY_OPTIONS
-    : WIDGET_LIMIT_OPTIONS;
-
-  async function handleChange(rawValue: string) {
-    const numericValue = Number(rawValue);
-
-    const nextConfig = normalizeWidgetConfig(
-      widgetKey,
-      usesDays
-        ? { days: numericValue }
-        : { limit: numericValue }
-    );
-
-    setStatus("saving");
-    setError(null);
-
-    try {
-      await onConfigChange(widgetKey, nextConfig);
-      setStatus("idle");
-    } catch (err) {
-      setStatus("error");
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to save settings"
-      );
-    }
-  }
-
-  return (
-    <div className="absolute right-8 top-2 z-20">
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-label={`Configure ${widgetKey}`}
-        className="flex h-5 w-5 items-center justify-center rounded-full text-xs text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700"
-      >
-        ⚙
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-7 w-40 rounded-lg border border-neutral-200 bg-white p-3 shadow-lg">
-          <label className="mb-1 block text-xs font-medium text-neutral-700">
-            {usesDays ? "Date range" : "Rows shown"}
-          </label>
-
-          <select
-            value={value}
-            disabled={status === "saving"}
-            onChange={(event) => {
-              void handleChange(event.target.value);
-            }}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-xs disabled:opacity-50"
-          >
-            {options.map((option) => (
-              <option key={option} value={option}>
-                {usesDays
-                  ? `${option} days`
-                  : `${option} rows`}
-              </option>
-            ))}
-          </select>
-
-          {status === "saving" && (
-            <p className="mt-1 text-xs text-neutral-400">
-              Saving…
-            </p>
-          )}
-
-          {error && (
-            <p className="mt-1 text-xs text-red-500">
-              {error}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -1626,18 +1351,5 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
         </div>
       )}
     </div>
-  );
-}
-
-function RemoveButton({ onRemove }: { onRemove: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onRemove}
-      aria-label="Remove widget"
-      className="absolute right-2 top-2 hidden h-5 w-5 items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 group-hover:flex"
-    >
-      ×
-    </button>
   );
 }
