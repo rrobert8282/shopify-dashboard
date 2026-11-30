@@ -29,6 +29,7 @@ const shopify = {
   fail: (operation: string, failure: Failure) => control("fail", { operation, failure }),
   recover: () => control("recover"),
   state: async () => (await control("inspect")).state,
+  allCalls: async () => (await control("inspect")).calls,
   calls: async (operation: string) =>
     (await control("inspect")).calls.filter((call) => call.operation === operation),
 };
