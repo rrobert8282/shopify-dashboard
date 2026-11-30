@@ -6,7 +6,7 @@ export const RATE_LIMITED = { error: "Too many actions — please wait a moment 
 export const PROBLEMS = "First problem, Second problem";
 
 /** How every endpoint reports Shopify failures. */
-export const SHOPIFY_FAILURES: [Failure, number, object][] = [
+const SHOPIFY_FAILURES: [Failure, number, object][] = [
   ["throttled", 429, { error: "Shopify is busy. Try again shortly.", code: "SHOPIFY_RATE_LIMITED", retryable: true }],
   ["unauthorized", 401, { error: "Shopify connection needs to be reauthorized.", code: "SHOPIFY_AUTHENTICATION", retryable: false }],
   ["server-error", 503, { error: "Shopify is temporarily unreachable.", code: "SHOPIFY_NETWORK", retryable: true }],
@@ -29,11 +29,10 @@ export function validationFailed(error: string) {
 /** Declares one test that checks `send` against every Shopify failure. */
 export function testShopifyFailures(
   operation: string,
-  send: (api: APIRequestContext) => Promise<APIResponse>,
-  failures = SHOPIFY_FAILURES
+  send: (api: APIRequestContext) => Promise<APIResponse>
 ) {
   test(`maps ${operation} failures`, async ({ api, shopify }) => {
-    for (const [failure, status, body] of failures) {
+    for (const [failure, status, body] of SHOPIFY_FAILURES) {
       await shopify.fail(operation, failure);
       await expectJson(await send(api), status, body);
     }

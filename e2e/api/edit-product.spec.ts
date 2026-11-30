@@ -3,7 +3,6 @@ import {
   actionFailed,
   expectJson,
   PROBLEMS,
-  SHOPIFY_FAILURES,
   testShopifyFailures,
   validationFailed,
 } from "../support/expectations";
@@ -65,16 +64,7 @@ for (const [operation, message] of USER_ERRORS) {
   });
 }
 
-// Known defect: every Shopify failure is reported as a validation error.
-testShopifyFailures(
-  "UpdateProduct",
-  (api) => api.patch(URL, { data: UPDATE }),
-  SHOPIFY_FAILURES.map(([failure, , body]) => [
-    failure,
-    400,
-    { ...body, code: "ACTION_VALIDATION", retryable: false },
-  ])
-);
+testShopifyFailures("UpdateProduct", (api) => api.patch(URL, { data: UPDATE }));
 
 test("deletes a product with its log and refreshes top products", async ({ api, db, shopify, user }) => {
   await db.demoActivityLog.create({ data: { userId: user.id, action: "product_create", shopifyGid: PRODUCT } });

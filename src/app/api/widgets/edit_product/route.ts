@@ -1,7 +1,6 @@
 import { HttpError } from "@/server/http/http-error";
 import { actionRoute } from "@/server/http/routes";
 import { deleteProduct, updateProduct } from "@/server/services/products";
-import { isShopifyApiError } from "@/server/shopify/errors";
 
 export const PATCH = actionRoute(
   (body) => {
@@ -12,14 +11,7 @@ export const PATCH = actionRoute(
     }
     return { ids: { productId, variantId, inventoryItemId }, values: { title, price, stock } };
   },
-  async ({ ids, values }) => {
-    try {
-      return { success: true, gid: await updateProduct(ids, values) };
-    } catch (error) {
-      if (!isShopifyApiError(error)) throw error;
-      throw new HttpError(400, { error: error.message, code: "ACTION_VALIDATION", retryable: false });
-    }
-  }
+  async ({ ids, values }) => ({ success: true, gid: await updateProduct(ids, values) })
 );
 
 export const DELETE = actionRoute(
