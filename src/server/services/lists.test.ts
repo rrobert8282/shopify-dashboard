@@ -4,6 +4,7 @@ import { listCollectionProducts, listCollections } from "./collections";
 import { listCustomers } from "./customers";
 import { listProducts } from "./products";
 
+vi.mock("@/server/db", () => ({ prisma: {} }));
 vi.mock("@/server/shopify/client", () => ({ shopifyGraphQL: vi.fn() }));
 
 const respond = (data: object) => vi.mocked(shopifyGraphQL).mockResolvedValue(data);

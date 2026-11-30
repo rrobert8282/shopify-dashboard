@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createProduct, updateProduct } from "./products";
+import { createProduct, deleteProduct, updateProduct } from "./products";
+import { prisma } from "@/server/db";
 import { shopifyGraphQL } from "@/server/shopify/client";
 import {
   CREATE_PRODUCT_MUTATION,
+  DELETE_PRODUCT_MUTATION,
   UPDATE_PRODUCT_MUTATION,
   UPDATE_VARIANT_PRICE_MUTATION,
 } from "@/server/shopify/graphql/products";
@@ -19,6 +21,8 @@ import {
 } from "@/server/shopify/graphql/publications";
 import { ActionValidationError } from "@/server/action-errors";
 
+
+vi.mock("@/server/db", () => ({ prisma: { demoActivityLog: { deleteMany: vi.fn() } } }));
 
 vi.mock("@/server/shopify/client", () => ({
   shopifyGraphQL: vi.fn(),
@@ -343,5 +347,26 @@ describe("updateProduct", () => {
     ).rejects.toBeInstanceOf(ActionValidationError);
 
     expect(mockedShopifyGraphQL).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteProduct", () => {
+  const deleteLogs = vi.mocked(prisma.demoActivityLog.deleteMany);
+
+  beforeEach(() => vi.resetAllMocks());
+
+  it("deletes the product and its demo log", async () => {
+    mockedShopifyGraphQL.mockResolvedValue({ productDelete: { userErrors: [] } });
+    await deleteProduct(PRODUCT_ID);
+
+    expect(mockedShopifyGraphQL).toHaveBeenCalledWith(DELETE_PRODUCT_MUTATION, { input: { id: PRODUCT_ID } });
+    expect(deleteLogs).toHaveBeenCalledWith({ where: { shopifyGid: PRODUCT_ID } });
+  });
+
+  it("keeps the log when Shopify refuses", async () => {
+    mockedShopifyGraphQL.mockResolvedValue({ productDelete: { userErrors: [{ message: "In use" }] } });
+
+    await expect(deleteProduct(PRODUCT_ID)).rejects.toThrow("In use");
+    expect(deleteLogs).not.toHaveBeenCalled();
   });
 });

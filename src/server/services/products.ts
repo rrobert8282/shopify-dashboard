@@ -1,14 +1,17 @@
+import { prisma } from "@/server/db";
 import { activateStock, changeStock, parseStock, trackInventory } from "@/server/services/inventory";
 import { shopifyGraphQL } from "@/server/shopify/client";
 import { nodesOf, type Edges } from "@/server/shopify/edges";
 import {
   CREATE_PRODUCT_MUTATION,
+  DELETE_PRODUCT_MUTATION,
   LIST_PRODUCTS_QUERY,
   UPDATE_PRODUCT_MUTATION,
   UPDATE_VARIANT_PRICE_MUTATION,
 } from "@/server/shopify/graphql/products";
 import { publishToOnlineStore } from "@/server/shopify/publish";
 import { assertNoUserErrors, type UserErrors } from "@/server/shopify/user-errors";
+import { invalidateWidgetCache } from "@/server/widgets/cache";
 import type { ProductOption } from "@/shared/shopify-options";
 
 export interface ProductInput {
@@ -92,7 +95,18 @@ export async function updateProduct(
   await trackInventory(inventoryItemId);
   await changeStock(inventoryItemId, quantity);
 
+  invalidateWidgetCache(["top_products"]);
   return productId;
+}
+
+export async function deleteProduct(id: string): Promise<void> {
+  const { productDelete } = await shopifyGraphQL<{ productDelete: UserErrors }>(DELETE_PRODUCT_MUTATION, {
+    input: { id },
+  });
+  assertNoUserErrors(productDelete.userErrors);
+
+  invalidateWidgetCache(["top_products"]);
+  await prisma.demoActivityLog.deleteMany({ where: { shopifyGid: id } });
 }
 
 async function setPrice(productId: string, variantId: string, price: string) {
