@@ -5,7 +5,7 @@ import {
   TOP_PRODUCTS_ORDERS_PAGE_QUERY,
 } from "@/lib/shopify/queries/top-products";
 import type { WidgetConfig } from "@/lib/widgets/config";
-import type { WidgetData } from "@/lib/widgets/mock-data";
+import type { WidgetData } from "@/lib/widgets/widget-data";
 
 interface TopProductLineItem {
   quantity: number;

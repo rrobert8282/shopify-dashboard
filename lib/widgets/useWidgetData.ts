@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { ShopifyErrorCode } from "@/lib/shopify/errors";
-import type { WidgetData } from "@/lib/widgets/mock-data";
+import type { WidgetData } from "@/lib/widgets/widget-data";
 import {
   normalizeWidgetConfig,
   type WidgetConfig,

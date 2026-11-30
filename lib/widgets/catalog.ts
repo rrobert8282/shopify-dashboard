@@ -7,14 +7,12 @@ import { transformCustomersCount } from "@/lib/widgets/transforms/customers-coun
 import { transformRecentOrders } from "@/lib/widgets/transforms/recent-orders";
 
 import type { WidgetConfig } from "@/lib/widgets/config";
-export type WidgetCategory = "metric" | "list" | "chart" | "action";
+export type WidgetCategory = "metric" | "list" | "action";
 
 export interface WidgetDefinition {
   key: string;
   title: string;
   category: WidgetCategory;
-  description?: string;
-  defaultConfig?: WidgetConfig;
   query?: string;
   buildQuery?: (config: WidgetConfig) => string;
   transform?: (raw: unknown, config: WidgetConfig) => unknown;
@@ -25,7 +23,6 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     key: "revenue_30d",
     title: "Revenue",
     category: "metric",
-    defaultConfig: { days: 30 },
   },
   {
     key: "orders_count",
@@ -45,13 +42,11 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     key: "top_products",
     title: "Top products",
     category: "list",
-    defaultConfig: { limit: 5 },
   },
   {
     key: "recent_orders",
     title: "Recent orders",
     category: "list",
-    defaultConfig: { limit: 5 },
     buildQuery: (config) =>
       buildRecentOrdersQuery(config.limit ?? 5),
     transform: transformRecentOrders,

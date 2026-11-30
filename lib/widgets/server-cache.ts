@@ -66,13 +66,8 @@ export async function getOrSetWidgetCache<T>(
 }
 
 export function invalidateWidgetCache(
-  widgetKeys?: readonly string[]
+  widgetKeys: readonly string[]
 ) {
-  if (!widgetKeys) {
-    widgetCache.clear();
-    return;
-  }
-
   const requestedKeys = new Set(widgetKeys);
 
   for (const [cacheKey, entry] of widgetCache) {

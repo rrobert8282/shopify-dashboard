@@ -1,4 +1,4 @@
-import type { WidgetData } from "@/lib/widgets/mock-data";
+import type { WidgetData } from "@/lib/widgets/widget-data";
 
 interface OrdersCountResponse {
   ordersCount: {

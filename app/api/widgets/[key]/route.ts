@@ -5,7 +5,6 @@ import { shopifyGraphQL } from "@/lib/shopify/client";
 import { getOrSetWidgetCache } from "@/lib/widgets/server-cache";
 import { mapShopifyErrorToResponse } from "@/lib/shopify/error-response";
 import { getWidgetServerLoader } from "@/lib/shopify/widget-loaders";
-import { MOCK_WIDGET_DATA } from "@/lib/widgets/mock-data";
 
 export async function GET(
   req: NextRequest,
@@ -31,16 +30,10 @@ export async function GET(
   const transform = widget.transform;
 
   if (!serverLoader && (!query || !transform)) {
-    const mock = MOCK_WIDGET_DATA[key];
-
-    if (!mock) {
-      return NextResponse.json(
-        { error: "No data available" },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json(mock);
+    return NextResponse.json(
+      { error: "No data available" },
+      { status: 404 }
+    );
   }
 
   try {

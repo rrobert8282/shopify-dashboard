@@ -21,5 +21,3 @@ export function buildRecentOrdersQuery(
     }
   `;
 }
-
-export const RECENT_ORDERS_QUERY = buildRecentOrdersQuery(5);
