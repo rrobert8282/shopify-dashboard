@@ -1,10 +1,11 @@
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { CREATE_CUSTOMER_MUTATION } from "@/server/shopify/mutations/create-customer";
+import { CREATE_CUSTOMER_MUTATION } from "@/server/shopify/graphql/customers";
+import { assertNoUserErrors, type UserError } from "@/server/shopify/user-errors";
 
 interface CustomerCreateResponse {
   customerCreate: {
     customer: { id: string } | null;
-    userErrors: { message: string }[];
+    userErrors: UserError[];
   };
 }
 
@@ -20,9 +21,7 @@ export async function createCustomer(input: Record<string, string>): Promise<str
     },
   });
 
-  if (customerCreate.userErrors.length > 0) {
-    throw new Error(customerCreate.userErrors.map((error) => error.message).join(", "));
-  }
+  assertNoUserErrors(customerCreate.userErrors);
   if (!customerCreate.customer) throw new Error("Shopify returned no customer");
 
   return customerCreate.customer.id;

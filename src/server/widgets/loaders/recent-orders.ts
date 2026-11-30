@@ -1,5 +1,5 @@
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { buildRecentOrdersQuery } from "@/server/shopify/queries/recent-orders";
+import { buildRecentOrdersQuery } from "@/server/shopify/graphql/orders";
 import type { WidgetConfig } from "@/shared/widgets/config";
 import type { WidgetData } from "@/shared/widgets/data";
 

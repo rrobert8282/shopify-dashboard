@@ -5,8 +5,8 @@ import { shopifyGraphQL } from "@/server/shopify/client";
 import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
 import { isShopifyApiError } from "@/server/shopify/errors";
 import { invalidateWidgetCache } from "@/server/widgets/cache";
-import { updateProductFull } from "@/server/services/products";
-import { DELETE_PRODUCT_MUTATION } from "@/server/shopify/mutations/delete-product";
+import { updateProduct } from "@/server/services/products";
+import { DELETE_PRODUCT_MUTATION } from "@/server/shopify/graphql/products";
 import { checkRateLimit } from "@/server/rate-limit";
 import { ActionValidationError } from "@/server/action-errors";
 
@@ -39,10 +39,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const gid = await updateProductFull(
-      productId,
-      variantId,
-      inventoryItemId,
+    const gid = await updateProduct(
+      { productId, variantId, inventoryItemId },
       { title, price, stock }
     );
     invalidateWidgetCache(["top_products"]);

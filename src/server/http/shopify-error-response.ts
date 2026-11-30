@@ -1,88 +1,29 @@
-import {
-  ShopifyAuthenticationError,
-  ShopifyNetworkError,
-  ShopifyRateLimitError,
-  ShopifyUnknownError,
-  isShopifyApiError,
-} from "@/server/shopify/errors";
+import { isShopifyApiError } from "@/server/shopify/errors";
 import type { ShopifyErrorCode } from "@/shared/shopify-error-code";
 
-export interface ShopifyErrorResponseBody {
-  error: string;
-  code: ShopifyErrorCode;
-  retryable: boolean;
-}
+const STATUS_BY_CODE: Record<ShopifyErrorCode, number> = {
+  SHOPIFY_RATE_LIMITED: 429,
+  SHOPIFY_AUTHENTICATION: 401,
+  SHOPIFY_NETWORK: 503,
+  SHOPIFY_UNKNOWN: 502,
+};
 
 export interface ShopifyErrorResponse {
   status: number;
-  body: ShopifyErrorResponseBody;
+  body: { error: string; code: ShopifyErrorCode; retryable: boolean };
 }
 
 export function mapShopifyErrorToResponse(
   error: unknown,
   fallbackMessage = "Shopify could not complete the request."
 ): ShopifyErrorResponse {
-  if (error instanceof ShopifyRateLimitError) {
-    return {
-      status: 429,
-      body: {
-        error: error.message,
-        code: error.code,
-        retryable: error.retryable,
-      },
-    };
-  }
-
-  if (error instanceof ShopifyAuthenticationError) {
-    return {
-      status: 401,
-      body: {
-        error: error.message,
-        code: error.code,
-        retryable: error.retryable,
-      },
-    };
-  }
-
-  if (error instanceof ShopifyNetworkError) {
-    return {
-      status: 503,
-      body: {
-        error: error.message,
-        code: error.code,
-        retryable: error.retryable,
-      },
-    };
-  }
-
-  if (error instanceof ShopifyUnknownError) {
-    return {
-      status: 502,
-      body: {
-        error: error.message,
-        code: error.code,
-        retryable: error.retryable,
-      },
-    };
-  }
-
   if (isShopifyApiError(error)) {
-    return {
-      status: 502,
-      body: {
-        error: error.message,
-        code: error.code,
-        retryable: error.retryable,
-      },
-    };
+    const { message, code, retryable } = error;
+    return { status: STATUS_BY_CODE[code], body: { error: message, code, retryable } };
   }
 
   return {
     status: 502,
-    body: {
-      error: fallbackMessage,
-      code: "SHOPIFY_UNKNOWN",
-      retryable: false,
-    },
+    body: { error: fallbackMessage, code: "SHOPIFY_UNKNOWN", retryable: false },
   };
 }

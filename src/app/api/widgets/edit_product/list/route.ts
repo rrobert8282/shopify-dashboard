@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { shopifyGraphQL } from "@/server/shopify/client";
 import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
-import { LIST_PRODUCTS_QUERY } from "@/server/shopify/queries/list-products";
+import { LIST_PRODUCTS_QUERY } from "@/server/shopify/graphql/products";
 
 interface ListProductsResponse {
   products: {

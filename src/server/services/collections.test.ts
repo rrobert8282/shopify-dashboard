@@ -7,8 +7,8 @@ import {
 } from "vitest";
 import { shopifyGraphQL } from "@/server/shopify/client";
 import { publishToOnlineStore } from "@/server/shopify/publish";
-import { CREATE_COLLECTION_MUTATION } from "@/server/shopify/mutations/create-collection";
-import { createCollectionFull } from "./collections";
+import { CREATE_COLLECTION_MUTATION } from "@/server/shopify/graphql/collections";
+import { createCollection } from "./collections";
 
 vi.mock("@/server/shopify/client", () => ({
   shopifyGraphQL: vi.fn(),
@@ -57,14 +57,14 @@ beforeEach(() => {
   mockedPublishToOnlineStore.mockReset();
 });
 
-describe("createCollectionFull", () => {
+describe("createCollection", () => {
   it("creates, publishes, and returns the collection id", async () => {
     mockedShopifyGraphQL.mockResolvedValue(
       makeCreateResponse()
     );
     mockedPublishToOnlineStore.mockResolvedValue(undefined);
 
-    const result = await createCollectionFull({
+    const result = await createCollection({
       title: "Test collection",
     });
 
@@ -98,7 +98,7 @@ describe("createCollectionFull", () => {
     );
 
     await expect(
-      createCollectionFull({
+      createCollection({
         title: "Invalid collection",
       })
     ).rejects.toThrow(
@@ -118,7 +118,7 @@ describe("createCollectionFull", () => {
     );
 
     await expect(
-      createCollectionFull({
+      createCollection({
         title: "Missing collection",
       })
     ).rejects.toThrow(
@@ -139,7 +139,7 @@ describe("createCollectionFull", () => {
     );
 
     await expect(
-      createCollectionFull({
+      createCollection({
         title: "Test collection",
       })
     ).rejects.toThrow(

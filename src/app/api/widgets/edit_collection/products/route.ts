@@ -4,9 +4,11 @@ import { checkRateLimit } from "@/server/rate-limit";
 import { shopifyGraphQL } from "@/server/shopify/client";
 import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
 import { isShopifyApiError } from "@/server/shopify/errors";
-import { COLLECTION_PRODUCTS_QUERY } from "@/server/shopify/queries/collection-products";
-import { ADD_PRODUCTS_TO_COLLECTION_MUTATION } from "@/server/shopify/mutations/add-products-to-collection";
-import { REMOVE_PRODUCTS_FROM_COLLECTION_MUTATION } from "@/server/shopify/mutations/remove-products-from-collection";
+import {
+  COLLECTION_PRODUCTS_QUERY,
+  ADD_PRODUCTS_TO_COLLECTION_MUTATION,
+  REMOVE_PRODUCTS_FROM_COLLECTION_MUTATION,
+} from "@/server/shopify/graphql/collections";
 
 interface CollectionProductsResponse {
   collection: {

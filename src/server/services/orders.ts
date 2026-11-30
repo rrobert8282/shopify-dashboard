@@ -1,10 +1,11 @@
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { CREATE_ORDER_MUTATION } from "@/server/shopify/mutations/create-order";
+import { CREATE_ORDER_MUTATION } from "@/server/shopify/graphql/orders";
+import { assertNoUserErrors, type UserError } from "@/server/shopify/user-errors";
 
 interface DraftOrderCreateResponse {
   draftOrderCreate: {
     draftOrder: { id: string } | null;
-    userErrors: { message: string }[];
+    userErrors: UserError[];
   };
 }
 
@@ -23,9 +24,7 @@ export async function createDraftOrder(input: Record<string, string>): Promise<s
     },
   });
 
-  if (draftOrderCreate.userErrors.length > 0) {
-    throw new Error(draftOrderCreate.userErrors.map((error) => error.message).join(", "));
-  }
+  assertNoUserErrors(draftOrderCreate.userErrors);
   if (!draftOrderCreate.draftOrder) throw new Error("Shopify returned no draft order");
 
   return draftOrderCreate.draftOrder.id;

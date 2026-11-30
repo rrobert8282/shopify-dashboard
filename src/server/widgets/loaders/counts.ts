@@ -1,6 +1,6 @@
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { CUSTOMERS_COUNT_QUERY } from "@/server/shopify/queries/customers-count";
-import { ORDERS_COUNT_QUERY } from "@/server/shopify/queries/orders-count";
+import { CUSTOMERS_COUNT_QUERY } from "@/server/shopify/graphql/customers";
+import { ORDERS_COUNT_QUERY } from "@/server/shopify/graphql/orders";
 import type { WidgetData } from "@/shared/widgets/data";
 
 interface Count {
