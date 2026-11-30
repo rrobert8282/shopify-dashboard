@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useSession, signOut } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { WIDGET_CATALOG, getWidgetDefinition } from "@/shared/widgets/catalog";
+import { getWidgetDefinition } from "@/shared/widgets/catalog";
 import { getActionFields } from "@/shared/widgets/action-fields";
-import { useTheme } from "@/client/hooks/useTheme";
+import { DashboardHeader } from "@/client/components/dashboard/DashboardHeader";
 import { CSS } from "@dnd-kit/utilities";
 
 import { queryKeys } from "@/client/api/query-keys";
@@ -45,7 +44,6 @@ import { normalizeWidgetConfig, type WidgetConfig } from "@/shared/widgets/confi
 type WidgetConfigChangeHandler = (widgetKey: string, config: WidgetConfig) => Promise<void>;
 
 export default function DashboardPage() {
-  const { data: session } = useSession();
   const { widgetKeys, configs, addWidget, removeWidget, reorderWidgets, configureWidget } = useDashboard();
 
   if (widgetKeys === null) {
@@ -58,11 +56,7 @@ export default function DashboardPage() {
 
   return (
     <main className="mx-auto max-w-6xl p-6">
-      <DashboardHeader
-        selectedKeys={widgetKeys}
-        onAddWidget={addWidget}
-        userName={session?.user?.name ?? session?.user?.email ?? "…"}
-      />
+      <DashboardHeader selectedKeys={widgetKeys} onAddWidget={addWidget} />
 
       <WidgetGrid
         selectedKeys={widgetKeys}
@@ -72,194 +66,6 @@ export default function DashboardPage() {
         onReorder={reorderWidgets}
       />
     </main>
-  );
-}
-
-function DashboardHeader({
-  selectedKeys,
-  onAddWidget,
-  userName,
-}: {
-  selectedKeys: string[];
-  onAddWidget: (key: string) => void;
-  userName: string;
-}) {
-  return (
-    <div className="mb-6 flex items-center justify-between border-b border-neutral-200 pb-4">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-neutral-900 text-sm font-medium text-white">
-          {userName.slice(0, 2).toUpperCase()}
-        </div>
-        <div>
-          <p className="text-sm font-medium text-neutral-900">{userName}</p>
-          <p className="text-xs text-neutral-500">
-            Store:{" "}
-            {process.env.NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN ??
-              "Shopify demo store"}
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <WidgetPicker selectedKeys={selectedKeys} onAddWidget={onAddWidget} />
-        <ThemeToggle />
-        <ResetDemoDataButton />
-        <button
-          type="button"
-          onClick={() => signOut({ callbackUrl: "/login" })}
-          className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-700"
-        >
-          Log out
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ThemeToggle() {
-  const { theme, toggleTheme } = useTheme();
-  const dark = theme === "dark";
-
-  return (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={`Switch to ${dark ? "light" : "dark"} theme`}
-      title={`Switch to ${dark ? "light" : "dark"} theme`}
-      className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
-    >
-      {dark ? "Light mode" : "Dark mode"}
-    </button>
-  );
-}
-
-function ResetDemoDataButton() {
-  const queryClient = useQueryClient();
-  const [status, setStatus] =
-    useState<"idle" | "working" | "done" | "error">("idle");
-  const [errorMessage, setErrorMessage] =
-    useState<string | null>(null);
-
-  async function handleReset() {
-    if (
-      !confirm(
-        "This deletes every demo product/order created through this dashboard, for all users. Continue?"
-      )
-    ) {
-      return;
-    }
-
-    setStatus("working");
-    setErrorMessage(null);
-
-    try {
-      const res = await fetch("/api/admin/reset-demo-data", {
-        method: "POST",
-      });
-
-      const body = await res.json();
-
-      if (!res.ok) {
-        throw new Error(body.error ?? "Reset failed");
-      }
-
-      if (body.errors?.length > 0) {
-        throw new Error(body.errors.join(", "));
-      }
-
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.shopify,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.widgets,
-        }),
-      ]);
-
-      setStatus("done");
-    } catch (error) {
-      setStatus("error");
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Reset failed"
-      );
-    }
-
-    setTimeout(() => {
-      setStatus("idle");
-      setErrorMessage(null);
-    }, 5000);
-  }
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={handleReset}
-        disabled={status === "working"}
-        className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-700 disabled:opacity-50"
-      >
-        {status === "working"
-          ? "Resetting…"
-          : status === "done"
-            ? "Reset ✓"
-            : status === "error"
-              ? "Failed"
-              : "Reset demo data"}
-      </button>
-
-      {status === "error" && errorMessage && (
-        <p className="absolute right-0 top-full z-20 mt-2 w-72 rounded-md border border-red-200 bg-white p-2 text-xs text-red-600 shadow-lg">
-          {errorMessage}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function WidgetPicker({
-  selectedKeys,
-  onAddWidget,
-}: {
-  selectedKeys: string[];
-  onAddWidget: (key: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  const available = WIDGET_CATALOG.filter((widget) => !selectedKeys.includes(widget.key));
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
-      >
-        + Add widget
-      </button>
-
-      {open && (
-        <div className="absolute right-0 z-10 mt-2 w-56 rounded-lg border border-neutral-200 bg-white p-1 shadow-lg">
-          {available.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-neutral-400">All widgets added</p>
-          ) : (
-            available.map((widget) => (
-              <button
-                key={widget.key}
-                type="button"
-                onClick={() => {
-                  onAddWidget(widget.key);
-                  setOpen(false);
-                }}
-                className="block w-full rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50"
-              >
-                {widget.title}
-              </button>
-            ))
-          )}
-        </div>
-      )}
-    </div>
   );
 }
 
