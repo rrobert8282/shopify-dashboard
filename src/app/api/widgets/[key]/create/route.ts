@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { prisma } from "@/server/db";
-import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
+import { mapShopifyErrorToResponse } from "@/server/http/shopify-error";
 import { invalidateWidgetCache } from "@/server/widgets/cache";
 import { isShopifyApiError } from "@/server/shopify/errors";
 import { getAction } from "@/server/widgets/actions";

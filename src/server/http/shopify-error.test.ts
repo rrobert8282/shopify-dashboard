@@ -5,7 +5,7 @@ import {
   ShopifyRateLimitError,
   ShopifyUnknownError,
 } from "@/server/shopify/errors";
-import { mapShopifyErrorToResponse } from "./shopify-error-response";
+import { mapShopifyErrorToResponse } from "./shopify-error";
 
 describe("mapShopifyErrorToResponse", () => {
   it("maps rate-limit errors to HTTP 429", () => {

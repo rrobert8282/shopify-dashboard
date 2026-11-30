@@ -1,34 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
-import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
+import { HttpError } from "@/server/http/http-error";
+import { loadFromShopify, route } from "@/server/http/routes";
 import { getOrSetWidgetCache } from "@/server/widgets/cache";
 import { getWidgetLoader } from "@/server/widgets/loaders";
 import { getWidgetDefinition } from "@/shared/widgets/catalog";
 import { normalizeWidgetConfig } from "@/shared/widgets/config";
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ key: string }> }
-) {
-  const { key } = await params;
-
-  if (!getWidgetDefinition(key)) {
-    return NextResponse.json({ error: "Unknown widget key" }, { status: 404 });
-  }
+// Widget data is the same for every user; proxy.ts requires a session.
+export const GET = route<{ params: Promise<{ key: string }> }>(async ({ req, context }) => {
+  const { key } = await context.params;
+  if (!getWidgetDefinition(key)) throw new HttpError(404, "Unknown widget key");
 
   const load = getWidgetLoader(key);
-
-  if (!load) {
-    return NextResponse.json({ error: "No data available" }, { status: 404 });
-  }
+  if (!load) throw new HttpError(404, "No data available");
 
   const config = normalizeWidgetConfig(key, Object.fromEntries(req.nextUrl.searchParams));
 
-  try {
-    return NextResponse.json(await getOrSetWidgetCache(key, config, () => load(config)));
-  } catch (error) {
-    console.error(`Widget "${key}" fetch failed:`, error);
-
-    const mapped = mapShopifyErrorToResponse(error, "Failed to load widget data");
-    return NextResponse.json(mapped.body, { status: mapped.status });
-  }
-}
+  return loadFromShopify("Failed to load widget data", () =>
+    getOrSetWidgetCache(key, config, () => load(config))
+  );
+});

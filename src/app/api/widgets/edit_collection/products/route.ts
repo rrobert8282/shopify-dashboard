@@ -2,25 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { checkRateLimit } from "@/server/rate-limit";
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
+import { HttpError } from "@/server/http/http-error";
+import { loadFromShopify, userRoute } from "@/server/http/routes";
+import { listCollectionProducts } from "@/server/services/collections";
+import { mapShopifyErrorToResponse } from "@/server/http/shopify-error";
 import { isShopifyApiError } from "@/server/shopify/errors";
 import {
-  COLLECTION_PRODUCTS_QUERY,
   ADD_PRODUCTS_TO_COLLECTION_MUTATION,
   REMOVE_PRODUCTS_FROM_COLLECTION_MUTATION,
 } from "@/server/shopify/graphql/collections";
-
-interface CollectionProductsResponse {
-  collection: {
-    id: string;
-    products: {
-      nodes: {
-        id: string;
-        title: string;
-      }[];
-    };
-  } | null;
-}
 
 interface AddProductsResponse {
   collectionAddProducts: {
@@ -36,51 +26,17 @@ interface RemoveProductsResponse {
   };
 }
 
-export async function GET(req: NextRequest) {
-  const session = await auth();
-
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export const GET = userRoute(async ({ req }) => {
   const collectionId = req.nextUrl.searchParams.get("collectionId");
+  if (!collectionId) throw new HttpError(400, "Missing collectionId");
 
-  if (!collectionId) {
-    return NextResponse.json(
-      { error: "Missing collectionId" },
-      { status: 400 }
-    );
-  }
+  const products = await loadFromShopify("Failed to load collection products", () =>
+    listCollectionProducts(collectionId)
+  );
+  if (!products) throw new HttpError(404, "Collection not found");
 
-  try {
-    const raw = await shopifyGraphQL<CollectionProductsResponse>(
-      COLLECTION_PRODUCTS_QUERY,
-      { id: collectionId }
-    );
-
-    if (!raw.collection) {
-      return NextResponse.json(
-        { error: "Collection not found" },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({
-      products: raw.collection.products.nodes,
-    });
-  } catch (error) {
-    console.error("Failed to load collection products:", error);
-
-    const mapped = mapShopifyErrorToResponse(
-      error,
-      "Failed to load collection products"
-    );
-
-    return NextResponse.json(mapped.body, {
-      status: mapped.status,
-    });
-  }
-}
+  return { products };
+});
 
 export async function POST(req: NextRequest) {
   const session = await auth();

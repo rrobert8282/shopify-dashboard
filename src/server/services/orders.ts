@@ -1,12 +1,9 @@
 import { shopifyGraphQL } from "@/server/shopify/client";
 import { CREATE_ORDER_MUTATION } from "@/server/shopify/graphql/orders";
-import { assertNoUserErrors, type UserError } from "@/server/shopify/user-errors";
+import { assertNoUserErrors, type UserErrors } from "@/server/shopify/user-errors";
 
 interface DraftOrderCreateResponse {
-  draftOrderCreate: {
-    draftOrder: { id: string } | null;
-    userErrors: UserError[];
-  };
+  draftOrderCreate: UserErrors & { draftOrder: { id: string } | null };
 }
 
 export async function createDraftOrder(input: Record<string, string>): Promise<string> {

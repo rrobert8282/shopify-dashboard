@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { mapShopifyErrorToResponse } from "@/server/http/shopify-error-response";
+import { mapShopifyErrorToResponse } from "@/server/http/shopify-error";
 import { isShopifyApiError } from "@/server/shopify/errors";
 import { UPDATE_COLLECTION_MUTATION, DELETE_COLLECTION_MUTATION } from "@/server/shopify/graphql/collections";
 import { checkRateLimit } from "@/server/rate-limit";

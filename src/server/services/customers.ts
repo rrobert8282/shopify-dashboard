@@ -1,12 +1,27 @@
 import { shopifyGraphQL } from "@/server/shopify/client";
-import { CREATE_CUSTOMER_MUTATION } from "@/server/shopify/graphql/customers";
-import { assertNoUserErrors, type UserError } from "@/server/shopify/user-errors";
+import { nodesOf, type Edges } from "@/server/shopify/edges";
+import { CREATE_CUSTOMER_MUTATION, LIST_CUSTOMERS_QUERY } from "@/server/shopify/graphql/customers";
+import { assertNoUserErrors, type UserErrors } from "@/server/shopify/user-errors";
+import type { CustomerOption } from "@/shared/shopify-options";
 
 interface CustomerCreateResponse {
-  customerCreate: {
-    customer: { id: string } | null;
-    userErrors: UserError[];
-  };
+  customerCreate: UserErrors & { customer: { id: string } | null };
+}
+
+interface ListedCustomer {
+  id: string;
+  displayName: string;
+  defaultEmailAddress: { emailAddress: string } | null;
+}
+
+export async function listCustomers(): Promise<CustomerOption[]> {
+  const { customers } = await shopifyGraphQL<{ customers: Edges<ListedCustomer> }>(LIST_CUSTOMERS_QUERY);
+
+  return nodesOf(customers).map(({ id, displayName, defaultEmailAddress }) => ({
+    id,
+    displayName,
+    email: defaultEmailAddress?.emailAddress ?? null,
+  }));
 }
 
 export async function createCustomer(input: Record<string, string>): Promise<string> {
