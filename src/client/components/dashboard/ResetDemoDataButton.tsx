@@ -1,10 +1,10 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { resetDemoData } from "@/client/api/endpoints";
 import { queryKeys } from "@/client/api/query-keys";
 import { Button } from "@/client/components/ui/Button";
 import { useAsyncAction, type ActionStatus } from "@/client/hooks/useAsyncAction";
+import { useInvalidate } from "@/client/hooks/useInvalidate";
 
 const CONFIRMATION =
   "This deletes every demo product/order created through this dashboard, for all users. Continue?";
@@ -18,15 +18,12 @@ const LABELS: Record<ActionStatus, string> = {
 };
 
 export function ResetDemoDataButton() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const { status, isWorking, error, run } = useAsyncAction({ doneMs: RESULT_MS, errorMs: RESULT_MS });
 
   async function reset() {
     await resetDemoData();
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.shopify }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.widgets }),
-    ]);
+    await invalidate(queryKeys.shopify, queryKeys.widgets);
   }
 
   return (

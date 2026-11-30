@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getWidgetDefinition } from "@/shared/widgets/catalog";
-import { getActionFields } from "@/shared/widgets/action-fields";
+import { CreateCard } from "@/client/components/widgets/CreateCard";
+import { CreateOrderCard } from "@/client/components/widgets/CreateOrderCard";
 import { DashboardHeader } from "@/client/components/dashboard/DashboardHeader";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -12,7 +13,6 @@ import { useDashboard } from "@/client/hooks/useDashboard";
 import {
   useShopifyCollectionProducts,
   useShopifyCollections,
-  useShopifyCustomers,
   useShopifyProducts,
 } from "@/client/hooks/useShopifyLists";
 import { ListCard } from "@/client/components/widgets/ListCard";
@@ -270,12 +270,14 @@ function WidgetGrid({
                           />
                         ) : key === "create_order" ? (
                           <CreateOrderCard
+                            title={widget.title}
+                            widgetKey={key}
                             onRemove={() =>
                               onRemoveWidget(key)
                             }
                           />
                         ) : (
-                          <ActionCard
+                          <CreateCard
                             title={widget.title}
                             widgetKey={key}
                             onRemove={() =>
@@ -332,233 +334,6 @@ function SortableCard({ id, children }: { id: string; children: React.ReactNode 
   );
 }
 
-function ActionCard({ title, widgetKey, onRemove }: { title: string; widgetKey: string; onRemove: () => void }) {
-  const queryClient = useQueryClient();
-  const fields = getActionFields(widgetKey);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
-  const [error, setError] = useState<string | null>(null);
-
-  if (!fields) return null;
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setStatus("working");
-    setError(null);
-    try {
-      const res = await fetch(`/api/widgets/${widgetKey}/create`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
-      });
-      const body = await res.json();
-
-      if (!res.ok) {
-        throw new Error(body.error ?? "Failed");
-      }
-
-      if (widgetKey === "create_product") {
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.products,
-        });
-      }
-
-      if (widgetKey === "create_collection") {
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.collections,
-        });
-      }
-
-      if (widgetKey === "create_customer") {
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.customers,
-          }),
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.widget("customers_count"),
-          }),
-        ]);
-      }
-      setStatus("done");
-      setValues({});
-      setTimeout(() => setStatus("idle"), 2000);
-    } catch (err) {
-      setStatus("error");
-      setError(err instanceof Error ? err.message : "Failed to complete action");
-    }
-  }
-
-  return (
-    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
-      <RemoveButton onRemove={onRemove} />
-      <p className="mb-3 text-sm font-medium text-neutral-900">{title}</p>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        {fields.map((field) => (
-          <input
-            key={field.name}
-            type={field.type}
-            required={field.required}
-            placeholder={field.label}
-            value={values[field.name] ?? ""}
-            onChange={(e) => setValues((v) => ({ ...v, [field.name]: e.target.value }))}
-            className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
-        ))}
-        <button
-          type="submit"
-          disabled={status === "working"}
-          className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-        >
-          {status === "working" ? "Creating…" : status === "done" ? "Created ✓" : "Create"}
-        </button>
-        {error && <p className="text-xs text-red-500">{error}</p>}
-      </form>
-    </div>
-  );
-}
-
-
-function CreateOrderCard({ onRemove }: { onRemove: () => void }) {
-  const {
-    data: products = [],
-    isLoading: productsLoading,
-    isError: productsError,
-    error: productsLoadError,
-  } = useShopifyProducts();
-
-  const {
-    data: customers = [],
-    isLoading: customersLoading,
-    isError: customersError,
-    error: customersLoadError,
-  } = useShopifyCustomers();
-
-
-  const [customerId, setCustomerId] = useState("");
-  const [variantId, setVariantId] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const [status, setStatus] =
-    useState<"idle" | "working" | "done" | "error">("idle");
-  const [error, setError] = useState<string | null>(null);
-
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setStatus("working");
-    setError(null);
-
-    try {
-      const res = await fetch("/api/widgets/create_order/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerId, variantId, quantity }),
-      });
-
-      const body = await res.json();
-
-      if (!res.ok) {
-        throw new Error(body.error ?? "Failed to create draft order");
-      }
-
-      setStatus("done");
-      setQuantity("1");
-      setTimeout(() => setStatus("idle"), 2000);
-    } catch (err) {
-      setStatus("error");
-      setError(
-        err instanceof Error ? err.message : "Failed to create draft order"
-      );
-    }
-  }
-
-  return (
-    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
-      <RemoveButton onRemove={onRemove} />
-      <p className="mb-3 text-sm font-medium text-neutral-900">
-        Create order
-      </p>
-
-      {productsLoading || customersLoading ? (
-        <p className="text-sm text-neutral-400">
-          Loading products and customers…
-        </p>
-      ) : productsError ? (
-        <p className="text-sm text-red-500">
-          {productsLoadError?.message ??
-            "Couldn't load products."}
-        </p>
-      ) : products.length === 0 ? (
-        <p className="text-sm text-neutral-400">
-          No products available.
-        </p>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-          {customersError && (
-            <p className="text-xs text-amber-600">
-              {customersLoadError?.message ??
-                "Customers couldn't load."}{" "}
-              Guest drafts are still available.
-            </p>
-          )}
-          <select
-            value={customerId}
-            onChange={(event) => setCustomerId(event.target.value)}
-            className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          >
-            <option value="">No customer — guest draft</option>
-
-            {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.displayName}
-                {customer.email ? ` — ${customer.email}` : ""}
-              </option>
-            ))}
-          </select>
-
-          <select
-            required
-            value={variantId}
-            onChange={(event) => setVariantId(event.target.value)}
-            className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          >
-            <option value="">Select a product…</option>
-
-            {products.map((product) => (
-              <option key={product.variantId} value={product.variantId}>
-                {product.title} — ${product.price} ({product.stock} in stock)
-              </option>
-            ))}
-          </select>
-
-          <input
-            required
-            type="number"
-            min="1"
-            step="1"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            placeholder="Quantity"
-            className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
-
-          <button
-            type="submit"
-            disabled={status === "working"}
-            className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-          >
-            {status === "working"
-              ? "Creating…"
-              : status === "done"
-                ? "Created ✓"
-                : "Create"}
-          </button>
-
-          {error && <p className="text-xs text-red-500">{error}</p>}
-        </form>
-      )}
-    </div>
-  );
-}
 function EditProductCard({ onRemove }: { onRemove: () => void }) {
   const queryClient = useQueryClient();
 
