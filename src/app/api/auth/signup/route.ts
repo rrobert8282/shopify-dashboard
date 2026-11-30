@@ -1,35 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
-import { prisma } from "@/server/db";
+import { HttpError } from "@/server/http/http-error";
+import { readBody, route } from "@/server/http/routes";
+import { createUser } from "@/server/services/users";
 
-export async function POST(req: NextRequest) {
-  const { email, password, name } = await req.json().catch(() => ({}));
+export const POST = route(async ({ req }) => {
+  const { email, password, name } = await readBody(req);
+
   if (process.env.DISABLE_SIGNUP === "true") {
-  return NextResponse.json(
-    { error: "Signup is disabled on this deployment." },
-    { status: 403 }
-  );
-}
-
+    throw new HttpError(403, "Signup is disabled on this deployment.");
+  }
   if (!email || !password) {
-    return NextResponse.json(
-      { error: "Email and password are required" },
-      { status: 400 }
-    );
+    throw new HttpError(400, "Email and password are required");
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    return NextResponse.json(
-      { error: "An account with this email already exists" },
-      { status: 409 }
-    );
-  }
+  const user = await createUser({ email, password, name });
+  if (!user) throw new HttpError(409, "An account with this email already exists");
 
-  const passwordHash = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({
-    data: { email, passwordHash, name: name || null },
-  });
-
-  return NextResponse.json({ id: user.id, email: user.email });
-}
+  return { id: user.id, email: user.email };
+});

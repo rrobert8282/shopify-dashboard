@@ -1,163 +1,36 @@
-import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { auth } from "@/server/auth";
-import { prisma } from "@/server/db";
+import { HttpError } from "@/server/http/http-error";
+import { readBody, userRoute } from "@/server/http/routes";
+import { getLayout, saveLayout, saveWidgetConfig } from "@/server/services/layout";
 import { getWidgetDefinition } from "@/shared/widgets/catalog";
-import {
-  isConfigurableWidgetKey,
-  normalizeWidgetConfig,
-} from "@/shared/widgets/config";
+import { isConfigurableWidgetKey } from "@/shared/widgets/config";
 
-export async function GET() {
-  const session = await auth();
+const isWidgetKey = (key: unknown) => typeof key === "string" && getWidgetDefinition(key) !== undefined;
 
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = userRoute(({ userId }) => getLayout(userId));
 
-  const userId = session.user.id;
-
-  const [rows, user] = await Promise.all([
-    prisma.userWidget.findMany({
-      where: { userId },
-      orderBy: { position: "asc" },
-    }),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { dashboardInitialized: true },
-    }),
-  ]);
-
-  return NextResponse.json({
-    layout: rows.map((row) => row.widgetKey),
-    configs: Object.fromEntries(
-      rows.map((row) => [
-        row.widgetKey,
-        normalizeWidgetConfig(row.widgetKey, row.config),
-      ])
-    ),
-    initialized: user?.dashboardInitialized ?? false,
-  });
-}
-
-export async function POST(req: NextRequest) {
-  const session = await auth();
-
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { widgetKeys } = await req
-    .json()
-    .catch(() => ({ widgetKeys: null }));
+export const POST = userRoute(async ({ req, userId }) => {
+  const { widgetKeys } = await readBody(req);
 
   if (!Array.isArray(widgetKeys)) {
-    return NextResponse.json(
-      { error: "widgetKeys must be an array" },
-      { status: 400 }
-    );
+    throw new HttpError(400, "widgetKeys must be an array");
+  }
+  if (!widgetKeys.every(isWidgetKey)) {
+    throw new HttpError(400, "Layout contains an unknown widget key");
   }
 
-  const invalidKey = widgetKeys.find(
-    (key) =>
-      typeof key !== "string" || !getWidgetDefinition(key)
-  );
+  await saveLayout(userId, widgetKeys);
+  return { saved: true };
+});
 
-  if (invalidKey !== undefined) {
-    return NextResponse.json(
-      { error: "Layout contains an unknown widget key" },
-      { status: 400 }
-    );
+export const PATCH = userRoute(async ({ req, userId }) => {
+  const { widgetKey, config } = await readBody(req);
+
+  if (typeof widgetKey !== "string" || !isConfigurableWidgetKey(widgetKey)) {
+    throw new HttpError(400, "Widget does not support configuration");
   }
 
-  const userId = session.user.id;
-  const uniqueKeys = Array.from(new Set(widgetKeys as string[]));
+  const savedConfig = await saveWidgetConfig(userId, widgetKey, config);
+  if (!savedConfig) throw new HttpError(404, "Widget is not in this dashboard");
 
-  const removeMissing =
-    uniqueKeys.length === 0
-      ? prisma.userWidget.deleteMany({ where: { userId } })
-      : prisma.userWidget.deleteMany({
-        where: {
-          userId,
-          widgetKey: { notIn: uniqueKeys },
-        },
-      });
-
-  await prisma.$transaction([
-    removeMissing,
-
-    ...uniqueKeys.map((widgetKey, position) =>
-      prisma.userWidget.upsert({
-        where: {
-          userId_widgetKey: {
-            userId,
-            widgetKey,
-          },
-        },
-        update: {
-          position,
-        },
-        create: {
-          userId,
-          widgetKey,
-          position,
-          config: normalizeWidgetConfig(
-            widgetKey,
-            null
-          ) as Prisma.InputJsonValue,
-        },
-      })
-    ),
-
-    prisma.user.update({
-      where: { id: userId },
-      data: { dashboardInitialized: true },
-    }),
-  ]);
-
-  return NextResponse.json({ saved: true });
-}
-
-export async function PATCH(req: NextRequest) {
-  const session = await auth();
-
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { widgetKey, config } = await req.json().catch(() => ({}));
-
-  if (
-    typeof widgetKey !== "string" ||
-    !isConfigurableWidgetKey(widgetKey)
-  ) {
-    return NextResponse.json(
-      { error: "Widget does not support configuration" },
-      { status: 400 }
-    );
-  }
-
-  const normalizedConfig = normalizeWidgetConfig(widgetKey, config);
-
-  const result = await prisma.userWidget.updateMany({
-    where: {
-      userId: session.user.id,
-      widgetKey,
-    },
-    data: {
-      config: normalizedConfig as Prisma.InputJsonValue,
-    },
-  });
-
-  if (result.count === 0) {
-    return NextResponse.json(
-      { error: "Widget is not in this dashboard" },
-      { status: 404 }
-    );
-  }
-
-  return NextResponse.json({
-    saved: true,
-    config: normalizedConfig,
-  });
-}
+  return { saved: true, config: savedConfig };
+});

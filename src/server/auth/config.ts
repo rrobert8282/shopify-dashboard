@@ -1,31 +1,19 @@
 import type { NextAuthConfig } from "next-auth";
 
+/** The part of the Auth.js setup that proxy.ts can use: no database access. */
 export const authConfig: NextAuthConfig = {
   pages: { signIn: "/login" },
-  providers: [], // Real providers live in ./index.ts
+  providers: [], // Added in ./index.ts
   callbacks: {
     authorized({ auth, request: { nextUrl } }) {
-      const isLoggedIn = Boolean(auth?.user);
       const { pathname } = nextUrl;
+      const isLoggedIn = Boolean(auth?.user);
 
-      const isAuthApi = pathname.startsWith("/api/auth");
-      const isHealthApi = pathname === "/api/health";
-      const isAuthPage =
-        pathname.startsWith("/login") ||
-        pathname.startsWith("/signup");
+      const isPublicApi = pathname.startsWith("/api/auth") || pathname === "/api/health";
+      if (isPublicApi) return true;
 
-      // These endpoints must remain publicly accessible.
-      if (isAuthApi || isHealthApi) {
-        return true;
-      }
-
-      if (isAuthPage) {
-        if (isLoggedIn) {
-          return Response.redirect(new URL("/", nextUrl));
-        }
-
-        return true;
-      }
+      const isAuthPage = pathname.startsWith("/login") || pathname.startsWith("/signup");
+      if (isAuthPage) return isLoggedIn ? Response.redirect(new URL("/", nextUrl)) : true;
 
       return isLoggedIn;
     },

@@ -3,35 +3,21 @@ import { prisma } from "@/server/db";
 
 export const dynamic = "force-dynamic";
 
-const headers = {
-  "Cache-Control": "no-store",
-  "Access-Control-Allow-Origin": "*",
-};
+const HEADERS = { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" };
+
+function report(status: string, database: string, httpStatus: number) {
+  return NextResponse.json(
+    { status, service: "shopify-dashboard", database, timestamp: new Date().toISOString() },
+    { status: httpStatus, headers: HEADERS }
+  );
+}
 
 export async function GET() {
   try {
     await prisma.$queryRaw`SELECT 1`;
-
-    return NextResponse.json(
-      {
-        status: "ok",
-        service: "shopify-dashboard",
-        database: "connected",
-        timestamp: new Date().toISOString(),
-      },
-      { status: 200, headers }
-    );
+    return report("ok", "connected", 200);
   } catch (error) {
     console.error("Health check failed:", error);
-
-    return NextResponse.json(
-      {
-        status: "error",
-        service: "shopify-dashboard",
-        database: "unavailable",
-        timestamp: new Date().toISOString(),
-      },
-      { status: 503, headers }
-    );
+    return report("error", "unavailable", 503);
   }
 }
