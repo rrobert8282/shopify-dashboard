@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/client/components/Providers";
+import { THEME_SCRIPT } from "@/client/theme";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,27 +13,6 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
-
-const themeInitializationScript = `
-  (() => {
-    try {
-      const savedTheme = localStorage.getItem("shopify-dashboard-theme");
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-      const theme =
-        savedTheme === "light" || savedTheme === "dark"
-          ? savedTheme
-          : systemTheme;
-
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.style.colorScheme = theme;
-    } catch {
-      document.documentElement.dataset.theme = "light";
-      document.documentElement.style.colorScheme = "light";
-    }
-  })();
-`;
 
 export const metadata: Metadata = {
   title: "Shopify Dashboard",
@@ -52,11 +32,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: themeInitializationScript,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
 
       <body className="flex min-h-full flex-col">

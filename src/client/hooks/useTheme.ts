@@ -1,10 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { THEME_STORAGE_KEY, type Theme } from "@/client/theme";
 
-export type Theme = "light" | "dark";
-
-const STORAGE_KEY = "shopify-dashboard-theme";
 const THEME_EVENT = "shopify-dashboard-theme-change";
 
 function getThemeSnapshot(): Theme {
@@ -27,7 +25,7 @@ function subscribe(callback: () => void) {
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
-  localStorage.setItem(STORAGE_KEY, theme);
+  localStorage.setItem(THEME_STORAGE_KEY, theme);
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
