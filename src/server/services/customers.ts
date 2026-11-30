@@ -2,6 +2,7 @@ import { shopifyGraphQL } from "@/server/shopify/client";
 import { nodesOf, type Edges } from "@/server/shopify/edges";
 import { CREATE_CUSTOMER_MUTATION, LIST_CUSTOMERS_QUERY } from "@/server/shopify/graphql/customers";
 import { assertNoUserErrors, type UserErrors } from "@/server/shopify/user-errors";
+import { invalidateWidgetCache } from "@/server/widgets/cache";
 import type { CustomerOption } from "@/shared/shopify-options";
 
 interface CustomerCreateResponse {
@@ -39,5 +40,6 @@ export async function createCustomer(input: Record<string, string>): Promise<str
   assertNoUserErrors(customerCreate.userErrors);
   if (!customerCreate.customer) throw new Error("Shopify returned no customer");
 
+  invalidateWidgetCache(["customers_count"]);
   return customerCreate.customer.id;
 }

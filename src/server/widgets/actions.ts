@@ -1,3 +1,4 @@
+import { prisma } from "@/server/db";
 import { createCollection } from "@/server/services/collections";
 import { createCustomer } from "@/server/services/customers";
 import { createDraftOrder } from "@/server/services/orders";
@@ -30,4 +31,11 @@ const ACTIONS: Record<string, Omit<Action, "fields">> = {
 export function getAction(key: string): Action | undefined {
   const fields = getActionFields(key);
   return fields && { ...ACTIONS[key], fields };
+}
+
+/** Runs an action and logs the resource so a demo reset can delete it. */
+export async function runAction({ run, logAction }: Action, input: ActionInput, userId: string): Promise<string> {
+  const shopifyGid = await run(input);
+  await prisma.demoActivityLog.create({ data: { userId, action: logAction, shopifyGid } });
+  return shopifyGid;
 }
