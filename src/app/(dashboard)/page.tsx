@@ -1,29 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { WIDGET_CATALOG, getWidgetDefinition } from "@/shared/widgets/catalog";
 import { getActionFields } from "@/shared/widgets/action-fields";
 import { useTheme } from "@/client/hooks/useTheme";
 import { CSS } from "@dnd-kit/utilities";
 
+import { queryKeys } from "@/client/api/query-keys";
+import type { ApiError } from "@/client/api/request";
+import { useDashboard } from "@/client/hooks/useDashboard";
 import {
-  useWidgetData,
-  type WidgetDataError,
-} from "@/client/hooks/useWidgetData";
-
-import {
-  SHOPIFY_PRODUCTS_QUERY_KEY,
-  SHOPIFY_CUSTOMERS_QUERY_KEY,
-  SHOPIFY_COLLECTIONS_QUERY_KEY,
-  shopifyCollectionProductsQueryKey,
-  useShopifyProducts,
-  useShopifyCustomers,
-  useShopifyCollections,
   useShopifyCollectionProducts,
-  type ShopifyCollectionProductOption,
+  useShopifyCollections,
+  useShopifyCustomers,
+  useShopifyProducts,
 } from "@/client/hooks/useShopifyLists";
+import { useWidgetData } from "@/client/hooks/useWidgetData";
+import type { CollectionProduct } from "@/shared/shopify-options";
+import type { WidgetConfigMap } from "@/shared/widgets/layout";
 
 import {
   DndContext,
@@ -51,196 +47,13 @@ import {
   type WidgetConfig,
 } from "@/shared/widgets/config";
 
-const DEFAULT_WIDGET_KEYS = [
-  "revenue_30d",
-  "orders_count",
-  "customers_count",
-  "top_products",
-  "recent_orders",
-];
-
-type WidgetConfigMap = Record<string, WidgetConfig>;
-
-type WidgetConfigChangeHandler = (
-  widgetKey: string,
-  config: WidgetConfig
-) => Promise<void>;
-
-
-function useSavedLayout() {
-  return useQuery<{
-    layout: string[];
-    configs: WidgetConfigMap;
-    initialized: boolean;
-  }>({
-    queryKey: ["layout"],
-    queryFn: async () => {
-      const res = await fetch("/api/layout");
-
-      if (!res.ok) {
-        throw new Error("Failed to load layout");
-      }
-
-      return res.json();
-    },
-  });
-}
-
-let layoutSaveQueue: Promise<void> = Promise.resolve();
-
-function saveLayout(widgetKeys: string[]) {
-  const snapshot = [...widgetKeys];
-
-  layoutSaveQueue = layoutSaveQueue
-    .then(async () => {
-      const res = await fetch("/api/layout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ widgetKeys: snapshot }),
-      });
-
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-
-        throw new Error(body?.error ?? "Failed to save layout");
-      }
-    })
-    .catch((error) => {
-      console.error("Failed to save dashboard layout:", error);
-    });
-
-  return layoutSaveQueue;
-}
+type WidgetConfigChangeHandler = (widgetKey: string, config: WidgetConfig) => Promise<void>;
 
 export default function DashboardPage() {
   const { data: session } = useSession();
-  const { data: savedLayout, isLoading: layoutLoading } = useSavedLayout();
-  const [selectedKeys, setSelectedKeys] = useState<string[] | null>(null);
-  const [widgetConfigs, setWidgetConfigs] =
-    useState<WidgetConfigMap>({});
+  const { widgetKeys, configs, addWidget, removeWidget, reorderWidgets, configureWidget } = useDashboard();
 
-  useEffect(() => {
-    if (
-      selectedKeys !== null ||
-      layoutLoading ||
-      savedLayout === undefined
-    ) {
-      return;
-    }
-
-    if (savedLayout.initialized) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedKeys(savedLayout.layout);
-      setWidgetConfigs(savedLayout.configs ?? {});
-    } else {
-      const defaultConfigs = Object.fromEntries(
-        DEFAULT_WIDGET_KEYS.map((key) => [
-          key,
-          normalizeWidgetConfig(key, null),
-        ])
-      );
-
-      setSelectedKeys(DEFAULT_WIDGET_KEYS);
-      setWidgetConfigs(defaultConfigs);
-
-      void saveLayout(DEFAULT_WIDGET_KEYS);
-    }
-  }, [savedLayout, layoutLoading, selectedKeys]);
-
-  function addWidget(key: string) {
-    if (selectedKeys === null || selectedKeys.includes(key)) return;
-
-    const next = [...selectedKeys, key];
-    setSelectedKeys(next);
-    setWidgetConfigs((current) => ({
-      ...current,
-      [key]: normalizeWidgetConfig(key, null),
-    }));
-    void saveLayout(next);
-  }
-
-  function removeWidget(key: string) {
-    if (selectedKeys === null) return;
-
-    const next = selectedKeys.filter((existingKey) => existingKey !== key);
-    setSelectedKeys(next);
-    setWidgetConfigs((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(
-          ([widgetKey]) => widgetKey !== key
-        )
-      )
-    );
-    void saveLayout(next);
-  }
-
-  function reorderWidgets(next: string[]) {
-    setSelectedKeys(next);
-    void saveLayout(next);
-  }
-
-  async function updateWidgetConfig(
-    widgetKey: string,
-    requestedConfig: WidgetConfig
-  ) {
-    const previousConfig = normalizeWidgetConfig(
-      widgetKey,
-      widgetConfigs[widgetKey]
-    );
-
-    const nextConfig = normalizeWidgetConfig(
-      widgetKey,
-      requestedConfig
-    );
-
-    setWidgetConfigs((current) => ({
-      ...current,
-      [widgetKey]: nextConfig,
-    }));
-
-    try {
-      // If this widget was just added, wait for its UserWidget row.
-      await layoutSaveQueue;
-
-      const res = await fetch("/api/layout", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          widgetKey,
-          config: nextConfig,
-        }),
-      });
-
-      const body = await res.json();
-
-      if (!res.ok) {
-        throw new Error(
-          body.error ?? "Failed to save widget settings"
-        );
-      }
-
-      const savedConfig = normalizeWidgetConfig(
-        widgetKey,
-        body.config
-      );
-
-      setWidgetConfigs((current) => ({
-        ...current,
-        [widgetKey]: savedConfig,
-      }));
-    } catch (error) {
-      setWidgetConfigs((current) => ({
-        ...current,
-        [widgetKey]: previousConfig,
-      }));
-
-      throw error;
-    }
-  }
-
-  if (selectedKeys === null) {
+  if (widgetKeys === null) {
     return (
       <main className="mx-auto max-w-6xl p-6">
         <p className="text-sm text-neutral-400">Loading your dashboard…</p>
@@ -251,15 +64,15 @@ export default function DashboardPage() {
   return (
     <main className="mx-auto max-w-6xl p-6">
       <DashboardHeader
-        selectedKeys={selectedKeys}
+        selectedKeys={widgetKeys}
         onAddWidget={addWidget}
         userName={session?.user?.name ?? session?.user?.email ?? "…"}
       />
 
       <WidgetGrid
-        selectedKeys={selectedKeys}
-        configs={widgetConfigs}
-        onConfigChange={updateWidgetConfig}
+        selectedKeys={widgetKeys}
+        configs={configs}
+        onConfigChange={configureWidget}
         onRemoveWidget={removeWidget}
         onReorder={reorderWidgets}
       />
@@ -360,10 +173,10 @@ function ResetDemoDataButton() {
 
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: ["shopify"],
+          queryKey: queryKeys.shopify,
         }),
         queryClient.invalidateQueries({
-          queryKey: ["widget"],
+          queryKey: queryKeys.widgets,
         }),
       ]);
 
@@ -723,7 +536,7 @@ function WidgetLoadError({
   onRetry,
   isRetrying,
 }: {
-  error: WidgetDataError;
+  error: ApiError;
   onRetry: () => void;
   isRetrying: boolean;
 }) {
@@ -1015,23 +828,23 @@ function ActionCard({ title, widgetKey, onRemove }: { title: string; widgetKey: 
 
       if (widgetKey === "create_product") {
         await queryClient.invalidateQueries({
-          queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
+          queryKey: queryKeys.products,
         });
       }
 
       if (widgetKey === "create_collection") {
         await queryClient.invalidateQueries({
-          queryKey: SHOPIFY_COLLECTIONS_QUERY_KEY,
+          queryKey: queryKeys.collections,
         });
       }
 
       if (widgetKey === "create_customer") {
         await Promise.all([
           queryClient.invalidateQueries({
-            queryKey: SHOPIFY_CUSTOMERS_QUERY_KEY,
+            queryKey: queryKeys.customers,
           }),
           queryClient.invalidateQueries({
-            queryKey: ["widget", "customers_count"],
+            queryKey: queryKeys.widget("customers_count"),
           }),
         ]);
       }
@@ -1270,10 +1083,10 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
 
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
+          queryKey: queryKeys.products,
         }),
         queryClient.invalidateQueries({
-          queryKey: ["widget", "top_products"],
+          queryKey: queryKeys.widget("top_products"),
         }),
       ]);
 
@@ -1303,10 +1116,10 @@ function EditProductCard({ onRemove }: { onRemove: () => void }) {
 
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: SHOPIFY_PRODUCTS_QUERY_KEY,
+          queryKey: queryKeys.products,
         }),
         queryClient.invalidateQueries({
-          queryKey: ["widget", "top_products"],
+          queryKey: queryKeys.widget("top_products"),
         }),
       ]);
 
@@ -1483,7 +1296,7 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
       }
 
       await queryClient.invalidateQueries({
-        queryKey: SHOPIFY_COLLECTIONS_QUERY_KEY,
+        queryKey: queryKeys.collections,
       });
 
       setStatus("done");
@@ -1522,11 +1335,11 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
       }
 
       queryClient.removeQueries({
-        queryKey: shopifyCollectionProductsQueryKey(selected.id),
+        queryKey: queryKeys.collectionProducts(selected.id),
       });
 
       await queryClient.invalidateQueries({
-        queryKey: SHOPIFY_COLLECTIONS_QUERY_KEY,
+        queryKey: queryKeys.collections,
       });
 
       setSelectedId("");
@@ -1569,7 +1382,7 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
       }
 
       await queryClient.invalidateQueries({
-        queryKey: shopifyCollectionProductsQueryKey(selected.id),
+        queryKey: queryKeys.collectionProducts(selected.id),
       });
 
       setProductIdToAdd("");
@@ -1613,9 +1426,9 @@ function EditCollectionCard({ onRemove }: { onRemove: () => void }) {
       }
 
       const membershipKey =
-        shopifyCollectionProductsQueryKey(selected.id);
+        queryKeys.collectionProducts(selected.id);
 
-      queryClient.setQueryData<ShopifyCollectionProductOption[]>(
+      queryClient.setQueryData<CollectionProduct[]>(
         membershipKey,
         (current) =>
           (current ?? []).filter((product) => product.id !== productId)
