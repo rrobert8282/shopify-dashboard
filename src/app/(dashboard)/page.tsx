@@ -15,6 +15,7 @@ import {
   useShopifyCollections,
   useShopifyProducts,
 } from "@/client/hooks/useShopifyLists";
+import { EditProductCard } from "@/client/components/widgets/EditProductCard";
 import { ListCard } from "@/client/components/widgets/ListCard";
 import { MetricCard } from "@/client/components/widgets/MetricCard";
 import { RemoveButton } from "@/client/components/widgets/RemoveButton";
@@ -258,6 +259,8 @@ function WidgetGrid({
                       const inner =
                         key === "edit_product" ? (
                           <EditProductCard
+                            title={widget.title}
+                            widgetKey={key}
                             onRemove={() =>
                               onRemoveWidget(key)
                             }
@@ -330,189 +333,6 @@ function SortableCard({ id, children }: { id: string; children: React.ReactNode 
         ⠿
       </button>
       {children}
-    </div>
-  );
-}
-
-function EditProductCard({ onRemove }: { onRemove: () => void }) {
-  const queryClient = useQueryClient();
-
-  const {
-    data: products = [],
-    isLoading: productsLoading,
-    isError: productsError,
-    error: productsLoadError,
-  } = useShopifyProducts();
-
-  const [selectedId, setSelectedId] = useState("");
-  const [title, setTitle] = useState("");
-  const [price, setPrice] = useState("");
-  const [stock, setStock] = useState("");
-  const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
-  const [error, setError] = useState<string | null>(null);
-
-  const selected = products?.find((p) => p.id === selectedId) ?? null;
-
-  function handleSelect(id: string) {
-    setSelectedId(id);
-    const product = products?.find((p) => p.id === id);
-    if (product) {
-      setTitle(product.title);
-      setPrice(product.price);
-      setStock(String(product.stock));
-    }
-    setStatus("idle");
-    setError(null);
-  }
-
-  async function handleSave() {
-    if (!selected) return;
-    setStatus("working");
-    setError(null);
-    try {
-      const res = await fetch("/api/widgets/edit_product", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId: selected.id,
-          variantId: selected.variantId,
-          inventoryItemId: selected.inventoryItemId,
-          title,
-          price,
-          stock,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "Failed");
-      }
-
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.products,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.widget("top_products"),
-        }),
-      ]);
-
-      setStatus("done");
-      setTimeout(() => setStatus("idle"), 2000);
-    } catch (err) {
-      setStatus("error");
-      setError(err instanceof Error ? err.message : "Failed to save");
-    }
-  }
-
-  async function handleDelete() {
-    if (!selected) return;
-    if (!confirm(`Delete "${selected.title}" permanently?`)) return;
-    setStatus("working");
-    setError(null);
-    try {
-      const res = await fetch("/api/widgets/edit_product", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: selected.id }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "Failed");
-      }
-
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.products,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.widget("top_products"),
-        }),
-      ]);
-
-      setSelectedId("");
-      setTitle("");
-      setPrice("");
-      setStock("");
-      setStatus("idle");
-    } catch (err) {
-      setStatus("error");
-      setError(err instanceof Error ? err.message : "Failed to delete");
-    }
-  }
-
-  return (
-    <div className="group relative rounded-lg border border-neutral-200 border-l-4 border-l-indigo-400 p-4">
-      <RemoveButton onRemove={onRemove} />
-      <p className="mb-3 text-sm font-medium text-neutral-900">Edit product</p>
-
-      {productsLoading ? (
-        <p className="text-sm text-neutral-400">Loading products…</p>
-      ) : productsError ? (
-        <p className="text-sm text-red-500">
-          {productsLoadError?.message ??
-            "Couldn't load products."}
-        </p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <select
-            value={selectedId}
-            onChange={(e) => handleSelect(e.target.value)}
-            className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          >
-            <option value="">Select a product…</option>
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-
-          {selected && (
-            <>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Title"
-                className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-              />
-              <input
-                type="number"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="Price"
-                className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-              />
-              <input
-                type="number"
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-                placeholder="Stock"
-                className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={status === "working"}
-                  className="flex-1 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                >
-                  {status === "working" ? "Saving…" : status === "done" ? "Saved ✓" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  disabled={status === "working"}
-                  className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                >
-                  Delete
-                </button>
-              </div>
-              {error && <p className="text-xs text-red-500">{error}</p>}
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }
