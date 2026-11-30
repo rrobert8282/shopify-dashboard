@@ -35,9 +35,10 @@ per user) to keep things sane on a public demo.
 - **Auth:** Auth.js (Credentials provider), bcrypt password hashing
 - **Data fetching:** TanStack Query
 - **Drag & drop:** dnd-kit
-- **Testing:** Vitest (111 tests across transforms, error handling,
-  caching, pagination, and Shopify orchestration logic)
-- **CI:** GitHub Actions (lint, typecheck, test, build on every push)
+- **Testing:** Vitest unit tests, plus Playwright API contract and UI
+  specs against a local Postgres and a fake Shopify store
+- **CI:** GitHub Actions (lint, typecheck, unit tests, build, and
+  Playwright on every push)
 - **Integration:** Shopify Admin GraphQL API, with short-lived
   client-credentials access tokens — auto-acquired, cached, and
   refreshed server-side, never a long-lived static token
@@ -71,29 +72,39 @@ storefront, not just inside the Admin API.
 - Light/dark theme (persisted, no flash on load)
 - Add/remove widgets from a picker; layout persists across sessions
 
+## Project structure
+
+```
+src/
+  app/       Routes only: pages and API route handlers
+  client/    Browser code: api calls, hooks, components
+  server/    Backend code: auth, HTTP helpers, services, Shopify, widgets
+  shared/    Widget catalog, settings, and types used by both sides
+prisma/      Schema, migrations, and seed
+e2e/         Playwright specs and their local test environment
+```
+
+`client` and `server` never import each other; both may import
+`shared`. ESLint and `server-only` enforce this.
+
 ## Architecture notes
 
-- Widgets are driven by a shared catalog
-  (`lib/widgets/catalog.ts`) — each read widget maps to a GraphQL
-  query + transform function; each action widget maps to a mutation
-  (or, for multi-step flows like product creation, an orchestration
-  function in `lib/shopify/product-actions.ts`).
-- API routes are generic over the catalog (`app/api/widgets/[key]/
-  route.ts` for reads, `.../create/route.ts` for actions) — adding a
-  new widget doesn't require new routes.
-- Shopify errors are typed (`lib/shopify/errors.ts`) and mapped to
-  stable HTTP responses, distinguishing rate limits, auth failures,
+- A request flows from a route in `src/app/api` through a wrapper in
+  `src/server/http/routes.ts` (session, rate limit, error mapping) to a
+  service in `src/server/services`.
+- Widgets are listed in `src/shared/widgets/catalog.ts`. Read widgets
+  have a loader in `src/server/widgets/loaders`; create widgets have
+  form fields in `src/shared/widgets/action-fields.ts` and an action in
+  `src/server/widgets/actions.ts`. Neither needs a new route.
+- Shopify errors are typed (`src/server/shopify/errors.ts`) and mapped
+  to stable HTTP responses, distinguishing rate limits, auth failures,
   and network issues instead of one generic error.
 - A short-lived in-memory server cache sits in front of Shopify reads
   (60s TTL, keyed by widget + config), since every user shares one
   underlying store's data.
 - Mutations are rate-limited via a Postgres-backed counter
-  (`lib/rate-limit.ts`), not in-memory state — necessary since Vercel
-  serverless functions don't share memory across invocations.
-
-Full architecture rationale and a phase-by-phase build history are
-written up in `study_guide.tex` / `chronology.tex` (LaTeX, compiled
-PDFs also included).
+  (`src/server/rate-limit.ts`), not in-memory state — necessary since
+  Vercel serverless functions don't share memory across invocations.
 
 ## Local development setup
 
@@ -129,16 +140,20 @@ npm run dev
 ## Testing
 
 ```bash
-npm run test        # run once
-npm run test:watch  # watch mode
+npm run test        # unit tests, once
+npm run test:watch  # unit tests, watch mode
+npm run test:e2e    # Playwright specs
 ```
+
+The Playwright specs need no configuration. They build the app, start a
+throwaway Postgres and a fake Shopify store, and block every other
+external request. Install their browser once with
+`npx playwright install chromium`.
 
 ## Deploying your own instance
 
 This app is designed around a **single fixed Shopify store** as its
-data source (not per-user OAuth connections) — see the architecture
-notes above and the Study Guide for the full reasoning. To deploy
-your own copy: fork this repo, provision your own Shopify Custom App
+data source (not per-user OAuth connections). To deploy your own copy: fork this repo, provision your own Shopify Custom App
 (Dev Dashboard → your store → Settings → Custom apps) and a Neon
 Postgres database, then deploy to Vercel with the environment
 variables listed above set as project secrets.
